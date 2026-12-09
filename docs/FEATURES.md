@@ -65,4 +65,11 @@
 - Sample Demo Data loader and reset control.
 - Complete JSON Export & Schema-Validated JSON Import (preserving IndexedDB images).
 - Destructive Reset All Data with confirmation prompt.
-- Clear explanation that data resides locally in the browser without cloud sync.
+- Live weather location search / GPS lookup, PWA App Install control, and Supabase Realtime cloud sync credentials.
+
+## 10. Field & Community Hub (`src/modules/community.js`, `src/services/weather.js`, `src/data/agriKnowledgeBase.js`)
+- **Citizen / Farmer / Agricultural Officer** live workspace switcher.
+- **Farmer Plots & Zero-Hardware Smart Irrigation:** Uses Open-Meteo FAO-56 Reference Evapotranspiration (`ET₀`), rain probability, and crop `Kc` stage coefficients to advise irrigation holds and track litres of water saved.
+- **Adopt-a-Tree Civic Tracker:** Log public/park saplings, record watering check-ins (+10 pts), and monitor survival status.
+- **Farmer ↔ Officer Real-Time Sync:** Submit field pest/disease reports, verify/resolve reports as an Agricultural Officer, and publish official ward advisories synced via `BroadcastChannel` and optional **Supabase Realtime** (`supabase/schema.sql`).
+- **Crop NPK Calculator & IPM Symptom Triage:** Soil Health Card nutrient calculator + non-AI IPM first-aid checklist.

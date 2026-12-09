@@ -3,12 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#244C3A" />
     <meta
       name="description"
-      content="PlantCare – Smart Plant Care Management System. Grow Better, Care Smarter."
+      content="PlantCare – Real-Time Plant, Plot & Community Care Platform for Citizens, Farmers, and Agricultural Officers."
     />
     <title>PlantCare — Grow Better, Care Smarter</title>
     <link rel="icon" type="image/svg+xml" href="./icons/plantcare-logo.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
   </head>
   <body>
     <div id="app" class="app-shell">
@@ -31,6 +34,15 @@
           </button>
         </div>
 
+        <div class="role-switcher-wrap" aria-label="Active workspace role">
+          <span class="role-switcher-label">Workspace Mode</span>
+          <div class="role-switcher" role="group" aria-label="Switch user role">
+            <button class="role-pill is-active" type="button" data-role-switch="citizen">Citizen</button>
+            <button class="role-pill" type="button" data-role-switch="farmer">Farmer</button>
+            <button class="role-pill" type="button" data-role-switch="officer">Officer</button>
+          </div>
+        </div>
+
         <nav class="sidebar-nav" id="sidebar-nav">
           <button class="nav-item is-active" type="button" data-nav="dashboard">
             <span class="nav-icon" data-icon="layout-dashboard"></span>
@@ -40,6 +52,11 @@
             <span class="nav-icon" data-icon="sprout"></span>
             <span class="nav-label">My Plants</span>
             <span class="nav-badge" id="nav-badge-plants" hidden>0</span>
+          </button>
+          <button class="nav-item" type="button" data-nav="community">
+            <span class="nav-icon" data-icon="users"></span>
+            <span class="nav-label">Field & Community</span>
+            <span class="nav-badge nav-badge-alert" id="nav-badge-community" hidden>0</span>
           </button>
           <button class="nav-item" type="button" data-nav="calendar">
             <span class="nav-icon" data-icon="calendar-days"></span>
@@ -56,7 +73,7 @@
           </button>
           <button class="nav-item" type="button" data-nav="recommendations">
             <span class="nav-icon" data-icon="book-open"></span>
-            <span class="nav-label">Recommendations</span>
+            <span class="nav-label">Agri & Care Guide</span>
           </button>
           <button class="nav-item" type="button" data-nav="rewards">
             <span class="nav-icon" data-icon="award"></span>
@@ -64,7 +81,7 @@
           </button>
           <button class="nav-item" type="button" data-nav="insights">
             <span class="nav-icon" data-icon="bar-chart-3"></span>
-            <span class="nav-label">Care Insights</span>
+            <span class="nav-label">Impact & Insights</span>
           </button>
           <button class="nav-item" type="button" data-nav="settings">
             <span class="nav-icon" data-icon="settings"></span>
@@ -74,9 +91,9 @@
 
         <div class="sidebar-footer">
           <div class="storage-pill">
-            <span class="storage-dot"></span>
+            <span class="storage-dot" id="sidebar-sync-dot"></span>
             <div class="storage-pill-text">
-              <strong>Local Browser Storage</strong>
+              <strong id="sidebar-sync-title">Offline-First Sync</strong>
               <span id="sidebar-demo-status">Private to this device</span>
             </div>
           </div>
@@ -103,6 +120,16 @@
           </div>
 
           <div class="topbar-actions">
+            <button
+              id="topbar-install-btn"
+              class="btn btn-secondary btn-sm"
+              type="button"
+              hidden
+              title="Install PlantCare as an app"
+            >
+              <span data-icon="smartphone"></span>
+              <span class="desktop-label">Install App</span>
+            </button>
             <button
               id="topbar-reminder-btn"
               class="btn btn-ghost btn-with-badge"
@@ -135,17 +162,17 @@
             <span data-icon="sprout"></span>
             <span>Plants</span>
           </button>
-          <button class="mobile-tab" type="button" data-nav="calendar">
-            <span data-icon="calendar-days"></span>
-            <span>Calendar</span>
+          <button class="mobile-tab" type="button" data-nav="community">
+            <span data-icon="users"></span>
+            <span>Field</span>
           </button>
           <button class="mobile-tab" type="button" data-nav="reminders">
             <span data-icon="bell-ring"></span>
             <span>Alerts</span>
           </button>
-          <button class="mobile-tab" type="button" data-nav="growth">
-            <span data-icon="camera"></span>
-            <span>Diary</span>
+          <button class="mobile-tab" type="button" data-nav="recommendations">
+            <span data-icon="book-open"></span>
+            <span>Guide</span>
           </button>
         </nav>
       </div>

@@ -1,11 +1,12 @@
 /**
- * PlantCare Application Entry Point & Router
+ * PlantCare 2.0 Application Entry Point, Router, PWA Installer & Real-Time Sync
  */
 
 import './styles/main.css';
 import './styles/components.css';
 import './styles/responsive.css';
 
+import { renderCommunityView } from './modules/community.js';
 import { destroyDashboardCharts, renderDashboard } from './modules/dashboard.js';
 import { renderGrowthDiaryView } from './modules/growth.js';
 import { destroyInsightsCharts, renderInsightsView } from './modules/insights.js';
@@ -17,18 +18,20 @@ import { renderRewardsView } from './modules/rewards.js';
 import { renderCalendarView } from './modules/scheduler.js';
 import { renderSettingsView } from './modules/settings.js';
 import { store } from './services/store.js';
+import { isCloudConfigured } from './services/supabaseClient.js';
 import { formatLongHeaderDate } from './utils/dateUtils.js';
 import { closeModal, mountIcons, showToast } from './utils/ui.js';
 
 const ROUTE_TITLES = {
   dashboard: 'Dashboard',
   plants: 'My Plants',
+  community: 'Field & Community Hub',
   calendar: 'Care Calendar',
   reminders: 'Reminders',
   growth: 'Growth Diary',
-  recommendations: 'Recommendations',
+  recommendations: 'Agri & Care Guide',
   rewards: 'Rewards & Streaks',
-  insights: 'Care Insights',
+  insights: 'Impact & Insights',
   settings: 'Settings'
 };
 
@@ -63,6 +66,7 @@ function syncChrome() {
   const state = store.getState();
   const metrics = store.getMetrics();
   const route = store.activeRoute;
+  const activeRole = state.settings.role || 'citizen';
 
   document.body.classList.toggle('theme-soft-sage', state.settings.theme === 'soft-sage');
 
@@ -75,10 +79,20 @@ function syncChrome() {
     el.classList.toggle('is-active', el.getAttribute('data-nav') === route);
   });
 
+  document.querySelectorAll('[data-role-switch]').forEach((el) => {
+    el.classList.toggle('is-active', el.getAttribute('data-role-switch') === activeRole);
+  });
+
   const plantsBadge = document.getElementById('nav-badge-plants');
   if (plantsBadge) {
     plantsBadge.textContent = String(metrics.totalPlants);
     plantsBadge.hidden = metrics.totalPlants === 0;
+  }
+
+  const commBadge = document.getElementById('nav-badge-community');
+  if (commBadge) {
+    commBadge.textContent = String(metrics.pendingReportsCount);
+    commBadge.hidden = metrics.pendingReportsCount === 0;
   }
 
   const urgentCount = metrics.overdueCount + metrics.dueTodayCount;
@@ -93,9 +107,19 @@ function syncChrome() {
     topRemBadge.hidden = urgentCount === 0;
   }
 
+  const syncTitle = document.getElementById('sidebar-sync-title');
+  if (syncTitle) {
+    syncTitle.textContent = isCloudConfigured() ? 'Supabase Live Sync' : 'Offline-First Sync';
+  }
+
   const demoStatus = document.getElementById('sidebar-demo-status');
   if (demoStatus) {
-    demoStatus.textContent = state.meta?.demoLoaded ? 'Demo garden active' : 'Private to this device';
+    demoStatus.textContent = state.meta?.demoLoaded ? 'Demo dataset active' : 'Private to this device';
+  }
+
+  const installBtn = document.getElementById('topbar-install-btn');
+  if (installBtn) {
+    installBtn.hidden = !store.deferredInstallPrompt;
   }
 }
 
@@ -111,6 +135,9 @@ function renderCurrentView() {
   switch (store.activeRoute) {
     case 'plants':
       renderPlantsView(container, ctx);
+      break;
+    case 'community':
+      renderCommunityView(container, ctx);
       break;
     case 'calendar':
       renderCalendarView(container, ctx);
@@ -140,6 +167,26 @@ function renderCurrentView() {
   }
 }
 
+function registerServiceWorkerAndInstallPrompt() {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    store.deferredInstallPrompt = e;
+    syncChrome();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    store.deferredInstallPrompt = null;
+    syncChrome();
+    showToast('PlantCare app installed successfully!', 'success');
+  });
+
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Ignore SW registration failure on unsupported origins
+    });
+  }
+}
+
 function initApp() {
   mountIcons(document);
 
@@ -159,9 +206,27 @@ function initApp() {
     });
   });
 
+  document.querySelectorAll('[data-role-switch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextRole = btn.getAttribute('data-role-switch');
+      store.setRole(nextRole);
+      const label =
+        nextRole === 'officer' ? 'Agricultural Officer' : nextRole === 'farmer' ? 'Farmer' : 'Citizen';
+      showToast(`Switched to ${label} workspace.`, 'info');
+    });
+  });
+
   document.getElementById('mobile-menu-btn')?.addEventListener('click', openMobileSidebar);
   document.getElementById('sidebar-close-btn')?.addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
+
+  document.getElementById('topbar-install-btn')?.addEventListener('click', async () => {
+    if (!store.deferredInstallPrompt) return;
+    store.deferredInstallPrompt.prompt();
+    await store.deferredInstallPrompt.userChoice;
+    store.deferredInstallPrompt = null;
+    syncChrome();
+  });
 
   document.getElementById('topbar-add-plant-btn')?.addEventListener('click', () => openPlantFormModal());
   document.getElementById('topbar-schedule-btn')?.addEventListener('click', () => openTaskFormModal());
@@ -185,7 +250,10 @@ function initApp() {
     renderCurrentView();
   });
 
+  registerServiceWorkerAndInstallPrompt();
+  store.initRealtimeSync();
   renderCurrentView();
+  store.refreshWeather(false);
   store.triggerStartupNotificationCheck();
 }
 

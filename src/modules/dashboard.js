@@ -1,12 +1,10 @@
 /**
- * Module 1: Dashboard
- * Displays welcome greeting, live metrics, weekly Chart.js progress,
- * upcoming & overdue tasks with one-click completion, recent activity,
- * and a helpful empty state for fresh installations.
+ * Module 1: Dashboard (Role-Aware + Live Open-Meteo Weather & Rain-Guard)
  */
 
 import Chart from 'chart.js/auto';
 import { store } from '../services/store.js';
+import { computeSmartIrrigationAdvice } from '../services/weather.js';
 import {
   formatDisplayDate,
   formatDisplayTime,
@@ -27,6 +25,81 @@ export function destroyDashboardCharts() {
   }
 }
 
+function renderWeatherStripHtml(state) {
+  const weather = store.getWeather();
+  const loading = store.weatherLoading;
+  const locName = state.settings?.weatherLocation?.name || 'Bengaluru, Karnataka';
+  const advice = computeSmartIrrigationAdvice(weather, { isOutdoor: true, cropKc: 1.0, areaSqM: 6 });
+
+  if (!weather) {
+    return `
+      <section class="weather-strip" aria-label="Live Weather & Rain-Guard">
+        <div style="display:flex; align-items:center; gap:10px;">
+          ${iconSpan('cloud')}
+          <div>
+            <strong>Live Rain-Guard Weather (${escapeHtml(locName)})</strong>
+            <div class="muted-text" style="font-size:0.82rem;">
+              ${loading ? 'Fetching real-time Open-Meteo forecast & ET₀...' : 'Connect online to load live ET₀ & rainfall guard.'}
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" type="button" id="dash-refresh-weather" ${loading ? 'disabled' : ''}>
+          ${iconSpan('refresh-cw')} ${loading ? 'Refreshing...' : 'Sync Weather'}
+        </button>
+      </section>
+    `;
+  }
+
+  const today = weather.daily?.[0] || {};
+  return `
+    <section class="weather-strip" aria-label="Live Weather & Rain-Guard">
+      <div style="display:flex; flex-direction:column; gap:4px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong>${iconSpan('cloud-rain')} ${escapeHtml(weather.locationName)}</strong>
+          <span class="badge ${
+            advice.tone === 'success'
+              ? 'badge-completed'
+              : advice.tone === 'warning'
+                ? 'badge-due-today'
+                : 'badge-upcoming'
+          }">${escapeHtml(advice.badge)}</span>
+        </div>
+        <div class="muted-text" style="font-size:0.82rem;">${escapeHtml(advice.reason)}</div>
+      </div>
+
+      <div class="weather-metrics">
+        <div class="weather-stat">
+          <span class="weather-stat-label">Temp / Sky</span>
+          <span class="weather-stat-value">${weather.current?.temperatureC ?? '—'}°C · ${escapeHtml(
+            weather.current?.condition || ''
+          )}</span>
+        </div>
+        <div class="weather-stat">
+          <span class="weather-stat-label">Rain Prob</span>
+          <span class="weather-stat-value">${today.precipProbPct ?? 0}% (${today.precipMm ?? 0} mm)</span>
+        </div>
+        <div class="weather-stat">
+          <span class="weather-stat-label">ET₀ (FAO-56)</span>
+          <span class="weather-stat-value">${today.et0Mm ?? '—'} mm/d</span>
+        </div>
+        <div class="weather-stat">
+          <span class="weather-stat-label">Soil Model*</span>
+          <span class="weather-stat-value">${
+            weather.current?.modeledSoilMoisturePct !== null
+              ? `${weather.current.modeledSoilMoisturePct}%`
+              : '—'
+          }</span>
+        </div>
+        <button class="icon-btn" type="button" id="dash-refresh-weather" title="Refresh live Open-Meteo weather" ${
+          loading ? 'disabled' : ''
+        }>
+          ${iconSpan('refresh-cw')}
+        </button>
+      </div>
+    </section>
+  `;
+}
+
 export function renderDashboard(container, { navigate }) {
   destroyDashboardCharts();
 
@@ -34,13 +107,18 @@ export function renderDashboard(container, { navigate }) {
   const todayStr = getTodayLocal();
   const metrics = store.getMetrics(todayStr);
   const { settings } = state;
+  const role = settings.role || 'citizen';
 
-  if (state.plants.length === 0) {
+  const latestAlert = (state.officerAdvisories || [])[0] || null;
+  const weatherHtml = renderWeatherStripHtml(state);
+
+  if (state.plants.length === 0 && (state.fieldPlots || []).length === 0) {
     container.innerHTML = `
+      ${weatherHtml}
       <section class="welcome-banner">
         <div>
           <h2>${escapeHtml(getGreeting())}, ${escapeHtml(settings.displayName)}</h2>
-          <p>${escapeHtml(formatLongHeaderDate())} — Your botanical care workspace is ready.</p>
+          <p>${escapeHtml(formatLongHeaderDate())} — Your botanical & community care workspace is ready.</p>
         </div>
         <div class="banner-actions">
           <button class="btn btn-primary" type="button" id="dash-empty-add">
@@ -57,7 +135,7 @@ export function renderDashboard(container, { navigate }) {
         <h3>Start Your Smart Plant Care Routine</h3>
         <p>
           Add your first indoor or garden plant to track watering schedules, get priority reminders,
-          log growth photos, and build consistent care streaks.
+          log growth photos, or switch to Farmer / Agricultural Officer mode in the sidebar.
         </p>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
           <button class="btn btn-primary" type="button" id="dash-card-add">
@@ -75,13 +153,14 @@ export function renderDashboard(container, { navigate }) {
     const handleAdd = () => openPlantFormModal();
     const handleDemo = async () => {
       await store.loadDemoData();
-      showToast('Loaded 5 sample plants and care tasks for demonstration.', 'success');
+      showToast('Loaded 5 sample plants, field plots, trees, and community alerts.', 'success');
     };
 
     container.querySelector('#dash-empty-add')?.addEventListener('click', handleAdd);
     container.querySelector('#dash-card-add')?.addEventListener('click', handleAdd);
     container.querySelector('#dash-empty-demo')?.addEventListener('click', handleDemo);
     container.querySelector('#dash-card-demo')?.addEventListener('click', handleDemo);
+    container.querySelector('#dash-refresh-weather')?.addEventListener('click', () => store.refreshWeather(true));
     return;
   }
 
@@ -95,10 +174,39 @@ export function renderDashboard(container, { navigate }) {
     .slice(0, 5);
 
   const plantMap = new Map(state.plants.map((p) => [p.id, p]));
+  const roleLabel =
+    role === 'officer'
+      ? 'Agricultural Officer Console'
+      : role === 'farmer'
+        ? 'Farmer Field Workspace'
+        : 'Citizen & Home Garden Workspace';
 
   container.innerHTML = `
+    ${weatherHtml}
+
+    ${
+      latestAlert
+        ? `
+          <div class="notice-banner ${latestAlert.severity === 'alert' ? 'is-warning' : ''}" style="margin-bottom:18px; justify-content:space-between; flex-wrap:wrap;">
+            <div style="display:flex; gap:10px; align-items:flex-start;">
+              ${iconSpan('shield-alert')}
+              <div>
+                <strong>Official Advisory (${escapeHtml(latestAlert.targetZone)}): ${escapeHtml(latestAlert.title)}</strong>
+                <div class="muted-text">${escapeHtml(latestAlert.recommendedAction)}</div>
+              </div>
+            </div>
+            <button class="btn btn-secondary btn-sm" type="button" id="dash-open-community">Open Hub</button>
+          </div>
+        `
+        : ''
+    }
+
     <section class="welcome-banner">
       <div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+          <span class="badge badge-upcoming">${escapeHtml(roleLabel)}</span>
+          <span class="badge badge-completed">${metrics.waterSavedLitres} L Rain-Guard Water Saved</span>
+        </div>
         <h2>${escapeHtml(getGreeting())}, ${escapeHtml(settings.displayName)}</h2>
         <p>${escapeHtml(formatLongHeaderDate())} — ${
           metrics.overdueCount > 0
@@ -121,41 +229,84 @@ export function renderDashboard(container, { navigate }) {
     </section>
 
     <section class="kpi-grid" aria-label="Dashboard Summary Metrics">
-      <div class="kpi-card">
-        <div>
-          <span class="kpi-label">Total Plants</span>
-          <div class="kpi-value">${metrics.totalPlants}</div>
-          <div class="kpi-meta">${metrics.rewardsSummary.currentStreak}-day current streak</div>
-        </div>
-        <div class="kpi-icon">${iconSpan('sprout')}</div>
-      </div>
+      ${
+        role === 'officer'
+          ? `
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Pending Field Reports</span>
+                <div class="kpi-value">${metrics.pendingReportsCount}</div>
+                <div class="kpi-meta">${metrics.verifiedReportsCount} verified outbreaks</div>
+              </div>
+              <div class="kpi-icon is-warning">${iconSpan('shield-alert')}</div>
+            </div>
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Active Advisories</span>
+                <div class="kpi-value">${metrics.advisoriesCount}</div>
+                <div class="kpi-meta">Real-time ward broadcasts</div>
+              </div>
+              <div class="kpi-icon">${iconSpan('bell-ring')}</div>
+            </div>
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Registered Plots & Trees</span>
+                <div class="kpi-value">${metrics.fieldPlotsCount + metrics.adoptedTreesCount}</div>
+                <div class="kpi-meta">${metrics.fieldPlotsCount} plots · ${metrics.adoptedTreesCount} civic trees</div>
+              </div>
+              <div class="kpi-icon is-success">${iconSpan('trees')}</div>
+            </div>
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Water Saved (Rain-Guard)</span>
+                <div class="kpi-value">${metrics.waterSavedLitres} L</div>
+                <div class="kpi-meta">Zero-hardware ET₀ model</div>
+              </div>
+              <div class="kpi-icon is-success">${iconSpan('droplets')}</div>
+            </div>
+          `
+          : `
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Total Plants</span>
+                <div class="kpi-value">${metrics.totalPlants}</div>
+                <div class="kpi-meta">${
+                  role === 'farmer'
+                    ? `${metrics.fieldPlotsCount} agricultural plots`
+                    : `${metrics.rewardsSummary.currentStreak}-day current streak`
+                }</div>
+              </div>
+              <div class="kpi-icon">${iconSpan('sprout')}</div>
+            </div>
 
-      <div class="kpi-card">
-        <div>
-          <span class="kpi-label">Tasks Due Today</span>
-          <div class="kpi-value">${metrics.dueTodayCount}</div>
-          <div class="kpi-meta">Medium priority queue</div>
-        </div>
-        <div class="kpi-icon is-warning">${iconSpan('clock')}</div>
-      </div>
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Tasks Due Today</span>
+                <div class="kpi-value">${metrics.dueTodayCount}</div>
+                <div class="kpi-meta">Medium priority queue</div>
+              </div>
+              <div class="kpi-icon is-warning">${iconSpan('clock')}</div>
+            </div>
 
-      <div class="kpi-card">
-        <div>
-          <span class="kpi-label">Overdue Tasks</span>
-          <div class="kpi-value">${metrics.overdueCount}</div>
-          <div class="kpi-meta">${metrics.overdueCount > 0 ? 'High priority attention' : 'Zero overdue'}</div>
-        </div>
-        <div class="kpi-icon is-danger">${iconSpan('alert-triangle')}</div>
-      </div>
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Overdue Tasks</span>
+                <div class="kpi-value">${metrics.overdueCount}</div>
+                <div class="kpi-meta">${metrics.overdueCount > 0 ? 'High priority attention' : 'Zero overdue'}</div>
+              </div>
+              <div class="kpi-icon is-danger">${iconSpan('alert-triangle')}</div>
+            </div>
 
-      <div class="kpi-card">
-        <div>
-          <span class="kpi-label">Completed Tasks</span>
-          <div class="kpi-value">${metrics.completedCount}</div>
-          <div class="kpi-meta">${metrics.rewardsSummary.totalPoints} reward points</div>
-        </div>
-        <div class="kpi-icon is-success">${iconSpan('check-circle-2')}</div>
-      </div>
+            <div class="kpi-card">
+              <div>
+                <span class="kpi-label">Completed Tasks</span>
+                <div class="kpi-value">${metrics.completedCount}</div>
+                <div class="kpi-meta">${metrics.rewardsSummary.totalPoints} reward points</div>
+              </div>
+              <div class="kpi-icon is-success">${iconSpan('check-circle-2')}</div>
+            </div>
+          `
+      }
     </section>
 
     <section class="dashboard-split">
@@ -270,6 +421,8 @@ export function renderDashboard(container, { navigate }) {
   container.querySelector('#dash-quick-schedule')?.addEventListener('click', () => openTaskFormModal());
   container.querySelector('#dash-view-reminders')?.addEventListener('click', () => navigate('reminders'));
   container.querySelector('#dash-view-insights')?.addEventListener('click', () => navigate('insights'));
+  container.querySelector('#dash-open-community')?.addEventListener('click', () => navigate('community'));
+  container.querySelector('#dash-refresh-weather')?.addEventListener('click', () => store.refreshWeather(true));
 
   container.querySelectorAll('[data-complete-task]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -282,7 +435,6 @@ export function renderDashboard(container, { navigate }) {
     });
   });
 
-  // Render Chart.js weekly bar chart
   const canvas = container.querySelector('#dashboard-weekly-chart');
   const chartCtx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
   if (chartCtx) {

@@ -25,15 +25,12 @@ PlantCare combines a modular ES6+ frontend with dual browser persistence (`Local
 
 ## Main Features
 
-- **Dashboard:** Dynamic KPIs (total plants, due today, overdue, completed), 7-day Chart.js care progress chart, upcoming task quick-complete, recent activity feed, and fresh-install empty state.
-- **My Plants (CRUD):** Add, view, edit, and safely delete plants (with cascade cleanup of related tasks and IndexedDB photos), plus search, category filter, location filter, and detailed individual plant profiles.
-- **Care Calendar & Scheduler:** Monthly view, weekly view, and daily task list with colour-coded task statuses, custom repeat intervals, pause/resume controls, and local-date math.
-- **Priority-Based Reminder Engine:** Automatically ranks tasks (`High` for overdue, `Medium` for due today, `Normal` for upcoming), supports Complete, Snooze (+1 day), Reschedule, Skip, and Web Notifications API integration.
-- **Plant Growth Diary:** Chronological timeline with IndexedDB photograph uploads and side-by-side Before-and-After visual comparison.
-- **Rule-Based Recommendations:** General care guidance (watering, sunlight, fertilising, soil, tips) for 10+ common plants plus category fallbacks, with one-click schedule pre-filling.
-- **Rewards & Streaks:** Duplicate-proof points (+10 per task, +20 daily sweep bonus), real completion-date streak tracking, achievement badges, and reward history.
-- **Care Insights:** Real-data Chart.js dashboards covering weekly completion rate, 30-day activity trends, and plant-wise summaries.
-- **Settings & Data Portability:** User profile preferences, sample demo-data loader/reset, validated JSON export/import (including embedded photos), and destructive reset confirmation.
+- **3-Role Community Workspace (`Citizen` · `Farmer` · `Agricultural Officer`):** Switch roles seamlessly to manage home gardens, agricultural crop plots, public Adopt-a-Tree saplings, and official ward advisories.
+- **Zero-Hardware Real-Time Smart Irrigation (`ET₀` + Rain-Guard):** Uses Open-Meteo's keyless forecast API (`et0_fao_evapotranspiration`, rain probability, and modeled topsoil moisture) to hold outdoor/crop watering before rain and log litres of water saved.
+- **Field & Community Hub:** Farmers register crop plots and submit geo-tagged pest/stress reports; Agricultural Officers verify outbreaks in real time and broadcast official advisories; Citizens log public tree watering for civic points.
+- **Crop NPK Calculator & IPM Symptom Triage:** Area-based fertiliser calculator (acres/hectares/sq.ft adjusted by Soil Health Card N/P/K/pH ratings) plus rule-based IPM first-aid & officer escalation checklist.
+- **Installable PWA + Real-Time Sync:** Installable on Android and Windows Chrome/Edge (`manifest.webmanifest` + `sw.js`), with offline-first `LocalStorage` + `IndexedDB`, cross-tab `BroadcastChannel`, and optional free-tier **Supabase Realtime** cloud sync ([docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)).
+- **Core Plant Care Suite:** Dynamic Dashboard, My Plants CRUD with IndexedDB photos, Monthly/Weekly Care Calendar, Priority-Based Reminder Engine, Chronological Growth Diary with Before/After comparison, Rewards & Streaks, and Printable Care & Impact Insights.
 
 ## Technology Stack
 
@@ -157,28 +154,35 @@ All screenshots below were captured from the live production bundle (`vite previ
 ### 2. My Plants Inventory
 ![PlantCare My Plants](docs/screenshots/plants.png)
 
-### 3. Care Calendar & Daily Schedule
+### 3. Farmer Plots & Zero-Hardware Smart Irrigation (`ET₀`)
+![PlantCare Farmer Plots](docs/screenshots/community-plots.png)
+
+### 4. Agricultural Officer Verification Queue & Advisories
+![PlantCare Officer Hub](docs/screenshots/community-officer.png)
+
+### 5. Care Calendar & Daily Schedule
 ![PlantCare Care Calendar](docs/screenshots/calendar.png)
 
-### 4. Priority-Based Reminder Centre
+### 6. Priority-Based Reminder Centre
 ![PlantCare Reminders](docs/screenshots/reminders.png)
 
-### 5. Growth Diary & Before-and-After Comparison
+### 7. Growth Diary & Before-and-After Comparison
 ![PlantCare Growth Diary](docs/screenshots/growth-diary.png)
 
-### 6. Rule-Based Plant Care Recommendations
+### 8. Rule-Based Plant Guide & Crop NPK Calculator
 ![PlantCare Recommendations](docs/screenshots/recommendations.png)
+![PlantCare Crop NPK Calculator](docs/screenshots/agri-npk.png)
 
-### 7. Rewards & Care Streaks
+### 9. Rewards & Care Streaks
 ![PlantCare Rewards](docs/screenshots/rewards.png)
 
-### 8. Care Insights & Analytics
+### 10. Impact, Insights & Printable Report
 ![PlantCare Care Insights](docs/screenshots/insights.png)
 
-### 9. Settings, Export/Import & Local Storage Transparency
+### 11. Settings, PWA Install & Supabase Cloud Sync
 ![PlantCare Settings](docs/screenshots/settings.png)
 
-### 10. Mobile Responsive View (`390×844`)
+### 12. Mobile Responsive View (`390×844`)
 <img src="docs/screenshots/mobile-dashboard.png" alt="PlantCare Mobile Dashboard" width="320" />
 
 ## Limitations
@@ -201,6 +205,7 @@ See [docs/FUTURE_SCOPE.md](docs/FUTURE_SCOPE.md) for planned extensions includin
 - [Technology Stack](docs/TECHNOLOGY_STACK.md)
 - [Installation Guide](docs/INSTALLATION_GUIDE.md)
 - [Testing Report](docs/TESTING_REPORT.md)
+- [Supabase Cloud Sync & PWA Setup](docs/SUPABASE_SETUP.md)
 - [Future Scope](docs/FUTURE_SCOPE.md)
 
 ## License
