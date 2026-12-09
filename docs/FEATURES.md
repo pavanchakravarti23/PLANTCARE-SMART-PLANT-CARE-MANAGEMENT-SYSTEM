@@ -68,8 +68,10 @@
 - Live weather location search / GPS lookup, PWA App Install control, and Supabase Realtime cloud sync credentials.
 
 ## 10. Field & Community Hub (`src/modules/community.js`, `src/services/weather.js`, `src/data/agriKnowledgeBase.js`)
-- **Citizen / Farmer / Agricultural Officer** live workspace switcher.
-- **Farmer Plots & Zero-Hardware Smart Irrigation:** Uses Open-Meteo FAO-56 Reference Evapotranspiration (`ET₀`), rain probability, and crop `Kc` stage coefficients to advise irrigation holds and track litres of water saved.
-- **Adopt-a-Tree Civic Tracker:** Log public/park saplings, record watering check-ins (+10 pts), and monitor survival status.
-- **Farmer ↔ Officer Real-Time Sync:** Submit field pest/disease reports, verify/resolve reports as an Agricultural Officer, and publish official ward advisories synced via `BroadcastChannel` and optional **Supabase Realtime** (`supabase/schema.sql`).
-- **Crop NPK Calculator & IPM Symptom Triage:** Soil Health Card nutrient calculator + non-AI IPM first-aid checklist.
+- **Citizen / Farmer / Agricultural Officer** live workspace switcher and **Multilingual (`EN` / `HI` / `KN`) UI & Web Speech voice-to-text** reporting (`src/utils/i18n.js`).
+- **5 km Geo-Fenced Outbreak Risk Circle & Alert Banner:** Agricultural Officer verification automatically draws a `5 km` Leaflet quarantine ring around verified outbreaks and displays a distance-sorted proximity alert on user dashboards inside the radius.
+- **24-Hour Safe-Spraying Forecast Strip:** Hour-by-hour Open-Meteo `hourly24h` suitability timeline (`Safe`, `Wind`, `Heat`, `Rain`) to avoid chemical spray drift or wash-off.
+- **Crop Rotation & Soil Recovery Advisor:** Detects consecutive same-family plantings (e.g., `Solanaceae` after `Solanaceae`) and recommends nitrogen-fixing legume rotations (`Chickpea`, `Groundnut`).
+- **Adopt-a-Tree 90-Day Survival Audit & Civic Survival Score:** Logs `30-Day`, `60-Day`, and `90-Day Verified` health check-ins with GPS distance check and `+15` deduplicated reward points, aggregated in Impact & Insights.
+- **Officer Bio-Control Solutions & Searchable Archive:** Officers attach practical bio-control guidance, promote verified reports to Official Advisories in one click, and users can search/filter the **Verified Field Solutions Archive**.
+- **Measured Irrigation, Crop Ledger & Nearby OSM Services:** Exact pump/drip volumes (`L/min × min`), real crop profit/loss (`₹` & `kg`), Mandi rates, and live Overpass/Nominatim nurseries & agri offices.

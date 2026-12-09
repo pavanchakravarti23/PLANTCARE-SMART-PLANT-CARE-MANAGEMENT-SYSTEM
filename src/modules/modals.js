@@ -17,7 +17,8 @@ import {
   optimizeImageForStorage,
   validateImageFile
 } from '../utils/helpers.js';
-import { closeModal, openModal, showToast } from '../utils/ui.js';
+import { startVoiceDictation, t } from '../utils/i18n.js';
+import { closeModal, iconSpan, openModal, showToast } from '../utils/ui.js';
 
 function optionsHtml(items, selected) {
   return items
@@ -520,7 +521,12 @@ export function openGrowthEntryModal(presetPlantId = null, onSaved = null) {
             <span class="form-hint">Photos are saved in browser IndexedDB for chronological visual comparison.</span>
           </div>
           <div class="form-group full-width">
-            <label class="form-label" for="growth-desc">Growth Observations *</label>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <label class="form-label" for="growth-desc" style="margin:0;">Growth Observations *</label>
+              <button class="btn btn-secondary btn-sm voice-btn" type="button" id="growth-voice-btn">
+                ${iconSpan('mic')} ${escapeHtml(t('btn_speak', store.getState().settings?.language || 'en'))}
+              </button>
+            </div>
             <textarea class="form-control" id="growth-desc" name="description" required maxlength="1500"
               placeholder="Note new shoots, leaves, flowering buds, height changes, or repotting notes..."></textarea>
           </div>
@@ -541,6 +547,22 @@ export function openGrowthEntryModal(presetPlantId = null, onSaved = null) {
       let selectedFile = null;
 
       bodyEl.querySelector('#growth-cancel')?.addEventListener('click', closeModal);
+      const voiceBtn = bodyEl.querySelector('#growth-voice-btn');
+      const descEl = bodyEl.querySelector('#growth-desc');
+      voiceBtn?.addEventListener('click', () => {
+        const lang = store.getState().settings?.language || 'en';
+        startVoiceDictation(descEl, lang, {
+          onStart: () => {
+            voiceBtn.classList.add('is-listening');
+            showToast('Listening... speak your growth note.', 'info');
+          },
+          onEnd: () => voiceBtn.classList.remove('is-listening'),
+          onError: (msg) => {
+            voiceBtn.classList.remove('is-listening');
+            showToast(msg, 'error');
+          }
+        });
+      });
 
       fileInput?.addEventListener('change', () => {
         const file = fileInput.files?.[0];

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { calculateNpkDosage, evaluateSymptomTriage } from '../src/data/agriKnowledgeBase.js';
+import {
+  calculateNpkDosage,
+  evaluateSymptomTriage,
+  recommendNextRotationCrop
+} from '../src/data/agriKnowledgeBase.js';
 import {
   addAdoptedTreeInState,
   addCommunityReportInState,
@@ -8,14 +12,22 @@ import {
   addIrrigationLogInState,
   addMandiPriceInState,
   addOfficerAdvisoryInState,
+  checkOutbreakProximity,
   computeCropFinancials,
+  computeTreeSurvivalStats,
+  logTreeSurvivalCheckInInState,
   logTreeWateringInState,
   recordWaterSavedInState,
   updateCommunityReportStatusInState
 } from '../src/services/engine.js';
 import { haversineKm } from '../src/services/nearbyServices.js';
 import { createEmptyState, validateAndNormalizeState } from '../src/services/storage.js';
-import { computeSafeSprayWindow, computeSmartIrrigationAdvice } from '../src/services/weather.js';
+import {
+  computeHourlySprayTimeline,
+  computeSafeSprayWindow,
+  computeSmartIrrigationAdvice
+} from '../src/services/weather.js';
+import { SUPPORTED_LANGUAGES, t } from '../src/utils/i18n.js';
 
 describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financials, Haversine & 3-Role Workflows', () => {
   it('computes Rain-Guard hold and observed 7-day rain hold accurately', () => {
@@ -194,5 +206,91 @@ describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financia
     expect(res.data.irrigationLogs).toEqual([]);
     expect(res.data.cropLedger).toEqual([]);
     expect(res.data.mandiPrices).toEqual([]);
+  });
+
+  it('computes 24h hourly spray timeline, 5km outbreak proximity, crop rotation & 90-day tree survival audit', () => {
+    // 1. Hourly Safe-Spraying Timeline
+    const timeline = computeHourlySprayTimeline([
+      { timeIso: '2026-12-09T07:00', tempC: 24, windKmh: 6, rainProbPct: 5 },
+      { timeIso: '2026-12-09T11:00', tempC: 28, windKmh: 19, rainProbPct: 10 },
+      { timeIso: '2026-12-09T14:00', tempC: 36, windKmh: 7, rainProbPct: 0 },
+      { timeIso: '2026-12-09T18:00', tempC: 25, windKmh: 8, rainProbPct: 70 }
+    ]);
+    expect(timeline.map((s) => s.status)).toEqual(['SAFE', 'HOLD_WIND', 'HOLD_HEAT', 'HOLD_RAIN']);
+
+    // 2. Crop Rotation & Soil Recovery Advisor
+    const badRot = recommendNextRotationCrop('tomato', 'potato');
+    expect(badRot.sameFamilyWarning).toContain('Solanaceae');
+    expect(badRot.hasRiskFlag).toBe(true);
+    expect(badRot.recommendedNext).toContain('Chickpea (Chana)');
+
+    const goodRot = recommendNextRotationCrop('wheat', 'chickpea');
+    expect(goodRot.hasRiskFlag).toBe(false);
+
+    // 3. 5 km Outbreak Proximity Alert & Bio-Control Advice
+    let state = createEmptyState();
+    const nearRep = addCommunityReportInState(state, {
+      cropOrPlant: 'Tomato',
+      locationWard: 'Ward 2',
+      latitude: 12.985,
+      longitude: 77.6,
+      severity: 'high',
+      description: 'Early blight spots'
+    });
+    const farRep = addCommunityReportInState(nearRep.state, {
+      cropOrPlant: 'Wheat',
+      locationWard: 'Ward 99',
+      latitude: 13.15,
+      longitude: 77.75,
+      severity: 'medium',
+      description: 'Rust spots'
+    });
+    state = updateCommunityReportStatusInState(
+      farRep.state,
+      nearRep.report.id,
+      'verified',
+      'Confirmed Early Blight',
+      'Spray copper oxychloride or neem emulsion below 15 km/h wind.'
+    ).state;
+    state = updateCommunityReportStatusInState(state, farRep.report.id, 'verified', 'Confirmed').state;
+
+    const alerts5km = checkOutbreakProximity(state, 12.9716, 77.5946, 5);
+    expect(alerts5km).toHaveLength(1);
+    expect(alerts5km[0].id).toBe(nearRep.report.id);
+    expect(alerts5km[0].bioControlAdvice).toContain('neem');
+
+    // 4. 90-Day Adopt-a-Tree Survival Audit & Civic Stats
+    const planted = addAdoptedTreeInState(state, {
+      species: 'Pongamia',
+      nickname: 'Lakefront Pongamia',
+      plantedDate: '2026-09-01',
+      latitude: 12.972,
+      longitude: 77.595
+    });
+    const audit1 = logTreeSurvivalCheckInInState(planted.state, planted.tree.id, {
+      dateStr: '2026-12-09',
+      healthStatus: 'Thriving',
+      note: '110cm tall with dense canopy',
+      distanceMeters: 25
+    });
+    expect(audit1.milestone).toBe('90-Day Verified');
+    expect(audit1.pointsAwarded).toBe(15);
+
+    const auditDup = logTreeSurvivalCheckInInState(audit1.state, planted.tree.id, {
+      dateStr: '2026-12-10',
+      healthStatus: 'Thriving',
+      note: 'Duplicate milestone check'
+    });
+    expect(auditDup.pointsAwarded).toBe(0);
+
+    const stats = computeTreeSurvivalStats(auditDup.state);
+    expect(stats.totalTrees).toBe(1);
+    expect(stats.verified90Count).toBe(1);
+    expect(stats.survivalRatePct).toBe(100);
+
+    // 5. Multilingual EN/HI/KN helper
+    expect(SUPPORTED_LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi', 'kn']);
+    expect(t('nav_dashboard', 'hi')).not.toBe('Dashboard');
+    expect(t('nav_dashboard', 'kn')).not.toBe('Dashboard');
   });
 });

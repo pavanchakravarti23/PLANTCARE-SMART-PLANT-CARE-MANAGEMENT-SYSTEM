@@ -12,6 +12,7 @@ import {
 } from '../services/supabaseClient.js';
 import { getTodayLocal } from '../utils/dateUtils.js';
 import { downloadJsonFile, escapeHtml } from '../utils/helpers.js';
+import { SUPPORTED_LANGUAGES } from '../utils/i18n.js';
 import { confirmDialog, iconSpan, mountIcons, showToast } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
 
@@ -58,6 +59,17 @@ export function renderSettingsView(container) {
               <select class="form-control" id="set-theme" name="theme">
                 <option value="light" ${settings.theme === 'light' ? 'selected' : ''}>Botanical Cream (Default)</option>
                 <option value="soft-sage" ${settings.theme === 'soft-sage' ? 'selected' : ''}>Soft Sage Wash</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="set-language">Display & Voice Language</label>
+              <select class="form-control" id="set-language" name="language">
+                ${SUPPORTED_LANGUAGES.map(
+                  (l) => `<option value="${escapeHtml(l.code)}" ${
+                    (settings.language || 'en') === l.code ? 'selected' : ''
+                  }>${escapeHtml(l.label)}</option>`
+                ).join('')}
               </select>
             </div>
 
@@ -257,6 +269,7 @@ export function renderSettingsView(container) {
     const displayName = form.displayName.value.trim() || 'Gardener';
     const role = form.role.value;
     const theme = form.theme.value;
+    const language = form.language?.value || 'en';
     const dateFormat = form.dateFormat.value;
     const timeFormat = form.timeFormat.value;
     const dataGovApiKey = form.dataGovApiKey.value.trim();
@@ -271,6 +284,7 @@ export function renderSettingsView(container) {
       displayName,
       role,
       theme,
+      language,
       dataGovApiKey,
       notificationsEnabled,
       preferences: { dateFormat, timeFormat }

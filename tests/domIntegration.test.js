@@ -118,4 +118,61 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
     await store.importBundle(bundle);
     expect(store.getState().plants).toHaveLength(5);
   });
+
+  it('renders 5km outbreak alert, 24h spray strip, crop rotation warning, survival audit, and language switch', async () => {
+    await store.loadDemoData();
+    const main = document.getElementById('main-content');
+    const navigate = () => {};
+
+    // Seed weather with 24h hourlySprayTimeline & nearby verified outbreak
+    store.weather = {
+      locationName: 'Bengaluru, Karnataka',
+      current: { temperatureC: 24, windKmh: 8, precipitationMm: 0, next3hRainProbPct: 10 },
+      past7DaysRainMm: 2,
+      daily: [{ precipProbPct: 10, precipMm: 0, et0Mm: 4.1, tempMaxC: 28, sunrise: '06:28', sunset: '17:58', uvMax: 7 }],
+      hourlySprayTimeline: [
+        { hourIso: '2026-12-09T07:00', timeLabel: '07:00', tempC: 22, windKmh: 6, rainProbPct: 5, status: 'SAFE', tone: 'safe', shortLabel: 'Safe' },
+        { hourIso: '2026-12-09T12:00', timeLabel: '12:00', tempC: 35, windKmh: 9, rainProbPct: 5, status: 'HOLD_HEAT', tone: 'warning', shortLabel: 'Heat' }
+      ]
+    };
+
+    const rep = await store.addCommunityReport({
+      cropOrPlant: 'Tomato',
+      locationWard: 'Indiranagar Cluster',
+      severity: 'high',
+      description: 'Confirmed late blight within 2km'
+    });
+    await store.updateCommunityReportStatus(
+      rep.id,
+      'verified',
+      'Verified by AO',
+      'Remove infected leaves & spray copper bio-fungicide.'
+    );
+
+    renderDashboard(main, { navigate });
+    expect(main.textContent).toContain('24-Hour Safe-Spraying Forecast Strip');
+    expect(main.textContent).toContain('5 km Outbreak Risk Zone Alert');
+
+    // Language switch to Hindi
+    store.setLanguage('hi');
+    renderDashboard(main, { navigate });
+    expect(main.textContent).toContain('कुल पौधे');
+    store.setLanguage('en');
+
+    // Crop Rotation Advisor in Plots tab
+    store.setRole('officer');
+    renderCommunityView(main, { navigate });
+    main.querySelector('[data-comm-tab="plots"]')?.click();
+    expect(main.textContent).toContain('Crop Rotation Advisor');
+
+    // Survival Audit in Adopt-a-Tree tab
+    main.querySelector('[data-comm-tab="trees"]')?.click();
+    expect(main.textContent).toContain('Civic Survival Rate');
+    expect(main.textContent).toContain('Survival Audit');
+
+    // Archive Search & Promote to Advisory in Reports tab
+    main.querySelector('[data-comm-tab="reports"]')?.click();
+    expect(main.querySelector('#report-archive-search')).not.toBeNull();
+    expect(main.querySelector('[data-promote-advisory]')).not.toBeNull();
+  });
 });

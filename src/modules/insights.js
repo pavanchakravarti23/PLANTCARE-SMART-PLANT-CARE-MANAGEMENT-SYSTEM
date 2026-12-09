@@ -5,6 +5,7 @@
  */
 
 import Chart from 'chart.js/auto';
+import { computeTreeSurvivalStats } from '../services/engine.js';
 import { store } from '../services/store.js';
 import { formatDisplayDate, getLastNDates, getTodayLocal } from '../utils/dateUtils.js';
 import { escapeHtml } from '../utils/helpers.js';
@@ -25,6 +26,7 @@ export function renderInsightsView(container, { navigate }) {
   const state = store.getState();
   const todayStr = getTodayLocal();
   const metrics = store.getMetrics(todayStr);
+  const survival = computeTreeSurvivalStats(state);
   const dateFormat = state.settings.preferences.dateFormat;
 
   if (
@@ -100,6 +102,15 @@ export function renderInsightsView(container, { navigate }) {
           <div class="kpi-meta">${metrics.pendingReportsCount} pending · ${metrics.rewardsSummary.totalPoints} pts</div>
         </div>
         <div class="kpi-icon">${iconSpan('shield-alert')}</div>
+      </div>
+
+      <div class="kpi-card">
+        <div>
+          <span class="kpi-label">Civic Sapling Survival</span>
+          <div class="kpi-value">${survival.survivalRatePct}%</div>
+          <div class="kpi-meta">${survival.survivingCount}/${survival.totalTrees} thriving · ${survival.verified90Count} 90-day audited</div>
+        </div>
+        <div class="kpi-icon is-success">${iconSpan('trees')}</div>
       </div>
     </section>
 

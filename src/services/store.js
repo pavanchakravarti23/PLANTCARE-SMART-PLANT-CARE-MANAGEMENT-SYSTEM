@@ -16,12 +16,14 @@ import {
   addOfficerAdvisoryInState,
   addPlantInState,
   addTaskInState,
+  checkOutbreakProximity,
   completeTaskInState,
   computeMetrics,
   deleteFieldPlotInState,
   deleteGrowthEntryInState,
   deletePlantInState,
   deleteTaskInState,
+  logTreeSurvivalCheckInInState,
   logTreeWateringInState,
   recordWaterSavedInState,
   skipTaskInState,
@@ -211,6 +213,17 @@ class PlantCareStore {
     this.updateSettings({ role });
   }
 
+  setLanguage(language) {
+    if (!['en', 'hi', 'kn'].includes(language)) return;
+    this.updateSettings({ language });
+  }
+
+  getNearbyVerifiedOutbreaks(radiusKm = 5) {
+    const loc = this.state.settings?.weatherLocation;
+    if (!loc) return [];
+    return checkOutbreakProximity(this.state, loc.latitude, loc.longitude, radiusKm);
+  }
+
   addPlant(plantInput) {
     const { state: next, plant } = addPlantInState(this.state, plantInput);
     const saveRes = this.commit(next);
@@ -349,6 +362,23 @@ class PlantCareStore {
     return { pointsAwarded };
   }
 
+  async logTreeSurvivalCheckIn(treeId, payload = {}, photoFile = null) {
+    let photoUrl = payload.photoUrl || null;
+    if (photoFile) {
+      photoUrl = await RealtimeSyncService.uploadPhotoToCloud(photoFile, 'trees');
+    }
+    const result = logTreeSurvivalCheckInInState(this.state, treeId, {
+      ...payload,
+      dateStr: payload.dateStr || getTodayLocal(),
+      photoUrl
+    });
+    const saveRes = this.commit(result.state);
+    if (!saveRes.ok) throw new Error(saveRes.error);
+    const updatedTree = result.state.adoptedTrees.find((t) => t.id === treeId);
+    if (updatedTree) await RealtimeSyncService.pushAdoptedTreeToCloud(updatedTree);
+    return result;
+  }
+
   async addCommunityReport(reportInput, photoFile = null) {
     let photoUrl = reportInput.photoUrl || null;
     if (photoFile) {
@@ -368,8 +398,14 @@ class PlantCareStore {
     return report;
   }
 
-  async updateCommunityReportStatus(reportId, status, officerNotes = '') {
-    const { state: next } = updateCommunityReportStatusInState(this.state, reportId, status, officerNotes);
+  async updateCommunityReportStatus(reportId, status, officerNotes = '', bioControlAdvice = '') {
+    const { state: next } = updateCommunityReportStatusInState(
+      this.state,
+      reportId,
+      status,
+      officerNotes,
+      bioControlAdvice
+    );
     const saveRes = this.commit(next);
     if (!saveRes.ok) throw new Error(saveRes.error);
     const updated = next.communityReports.find((r) => r.id === reportId);

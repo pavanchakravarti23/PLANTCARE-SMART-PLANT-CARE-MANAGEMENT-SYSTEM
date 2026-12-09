@@ -27,9 +27,11 @@ PlantCare combines a modular ES6+ frontend with dual browser persistence (`Local
 
 - **Online-First & Live Location Onboarding:** Prompts for user GPS (reverse-geocoded via OpenStreetMap Nominatim to Village/District/Pin Code) or city/town search on launch, with a live online/offline connection guard.
 - **3-Role Community Workspace (`Citizen` · `Farmer` · `Agricultural Officer`):** Switch roles seamlessly to manage home gardens, agricultural plots, civic Adopt-a-Tree saplings, and official ward advisories.
-- **Observed Weather & Live Safe-Spraying Window:** Uses Open-Meteo's keyless API (`past_days=7` + forecast) to display **actual observed 7-day rainfall (mm)**, **FAO-56 `ET₀`**, **Sunrise/Sunset/UV**, and a live physics check for **Safe Spraying Windows** (`wind < 12 km/h`, dry, `< 32°C`).
-- **Live Leaflet Geo-Map & Real Nearby Services:** Interactive OpenStreetMap plotting user location, Citizen Adopted Trees, Farmer Pest Reports, and real nearby **Plant Nurseries, Farm Shops & Agri Offices** queried live via OpenStreetMap Overpass + Nominatim with Google Maps Directions links.
-- **Measured Irrigation & Crop Financial Ledger:** Farmers log actual pump/drip flow rates (`L/min × min = exact Litres`) and real expenses/harvest sales (`₹` & `kg` → actual net profit and cost/kg) alongside verified local Mandi prices (plus optional `data.gov.in` Agmarknet sync).
+- **Observed Weather & 24-Hour Safe-Spraying Timeline:** Uses Open-Meteo's keyless API (`past_days=7` + hourly forecast) to display **actual observed 7-day rainfall (mm)**, **FAO-56 `ET₀`**, **Sunrise/Sunset/UV**, a live physics check for **Safe Spraying Windows** (`wind < 15 km/h`, dry, `< 34°C`), and a **24-hour visual safe-spray strip**.
+- **5 km Outbreak Risk Radius & Geo-Map (`Leaflet` + Overpass):** Interactive OpenStreetMap plotting user location, Citizen Adopted Trees (with **90-Day Survival Audits**), Farmer Pest Reports, automatic **red 5 km quarantine risk rings (`L.circle`) & proximity alerts** on verified outbreaks, and real nearby **Plant Nurseries, Farm Shops & Agri Offices** queried live via OpenStreetMap Overpass + Nominatim.
+- **Regional Voice Reporting & EN/HI/KN Language Switching:** Switch UI & speech recognition between **English (`EN`)**, **Hindi (`हिं`)**, and **Kannada (`ಕ`)**, and dictate field reports or growth diary notes hands-free using the Web Speech API (`SpeechRecognition`).
+- **Crop Rotation & Soil Recovery Advisor + Measured Ledger:** Evaluates current vs previous season crop family (`Solanaceae`, `Brassicaceae`, etc.) to warn against same-family pest carryover and suggest nitrogen-fixing legume rotations, paired with measured irrigation logs (`L/min × min`), Crop Profit/Loss ledger (`₹` & `kg`), and Mandi prices.
+- **Officer Bio-Control Queue & Searchable Field Solutions Archive:** Agricultural Officers verify geo-tagged reports, attach safe IPM bio-control guidance, promote verified fixes directly into Regional Advisories, and search the **Verified Field Solutions Archive**.
 - **Supabase Cloud Auth, Storage & Realtime Sync:** Supports real photo uploads (`plantcare-media` bucket), email/password sign-in, and Postgres Realtime sync across Citizen, Farmer, and Officer devices ([docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)).
 - **Core Plant Care Suite:** Dynamic Dashboard, My Plants CRUD with IndexedDB photos, Monthly/Weekly Care Calendar, Priority-Based Reminder Engine, Chronological Growth Diary with Before/After comparison, Rule-Based Care & Crop NPK/IPM Guide, Rewards & Streaks, and Printable Impact Insights.
 
@@ -159,9 +161,10 @@ All screenshots below were captured from the live production bundle (`vite previ
 ### 3. Live Geo-Map & Real Nearby Nurseries / Agri Services
 ![PlantCare Live Geo-Map](docs/screenshots/community-map.png)
 
-### 4. Farmer Plots, Measured Water Log, Crop Ledger & Mandi Rates
+### 4. Farmer Plots, Crop Rotation Advisor, Measured Water Log & Mandi Rates
 ![PlantCare Farmer Plots](docs/screenshots/community-plots.png)
 ![PlantCare Crop Ledger & Mandi](docs/screenshots/community-ledger.png)
+![PlantCare Adopted Trees & Survival Audit](docs/screenshots/community-trees.png)
 
 ### 5. Agricultural Officer Verification Queue & Advisories
 ![PlantCare Officer Hub](docs/screenshots/community-officer.png)

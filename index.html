@@ -35,57 +35,62 @@
         </div>
 
         <div class="role-switcher-wrap" aria-label="Active workspace role">
-          <span class="role-switcher-label">Workspace Mode</span>
+          <span class="role-switcher-label" data-i18n="role_workspace">Workspace Mode</span>
           <div class="role-switcher" role="group" aria-label="Switch user role">
-            <button class="role-pill is-active" type="button" data-role-switch="citizen">Citizen</button>
-            <button class="role-pill" type="button" data-role-switch="farmer">Farmer</button>
-            <button class="role-pill" type="button" data-role-switch="officer">Officer</button>
+            <button class="role-pill is-active" type="button" data-role-switch="citizen" data-i18n="role_citizen">Citizen</button>
+            <button class="role-pill" type="button" data-role-switch="farmer" data-i18n="role_farmer">Farmer</button>
+            <button class="role-pill" type="button" data-role-switch="officer" data-i18n="role_officer">Officer</button>
+          </div>
+          <div class="lang-switcher" role="group" aria-label="Select display language">
+            <button class="lang-pill is-active" type="button" data-lang-switch="en" title="English">EN</button>
+            <button class="lang-pill" type="button" data-lang-switch="hi" title="Hindi">हिं</button>
+            <button class="lang-pill" type="button" data-lang-switch="kn" title="Kannada">ಕ</button>
           </div>
         </div>
 
         <nav class="sidebar-nav" id="sidebar-nav">
           <button class="nav-item is-active" type="button" data-nav="dashboard">
             <span class="nav-icon" data-icon="layout-dashboard"></span>
-            <span class="nav-label">Dashboard</span>
+            <span class="nav-label" data-i18n="nav_dashboard">Dashboard</span>
           </button>
           <button class="nav-item" type="button" data-nav="plants">
             <span class="nav-icon" data-icon="sprout"></span>
-            <span class="nav-label">My Plants</span>
+            <span class="nav-label" data-i18n="nav_plants">My Plants</span>
             <span class="nav-badge" id="nav-badge-plants" hidden>0</span>
           </button>
           <button class="nav-item" type="button" data-nav="community">
             <span class="nav-icon" data-icon="users"></span>
-            <span class="nav-label">Field & Community</span>
+            <span class="nav-label" data-i18n="nav_community">Field & Community</span>
             <span class="nav-badge nav-badge-alert" id="nav-badge-community" hidden>0</span>
           </button>
           <button class="nav-item" type="button" data-nav="calendar">
             <span class="nav-icon" data-icon="calendar-days"></span>
-            <span class="nav-label">Care Calendar</span>
+            <span class="nav-label" data-i18n="nav_calendar">Care Calendar</span>
           </button>
           <button class="nav-item" type="button" data-nav="reminders">
             <span class="nav-icon" data-icon="bell-ring"></span>
-            <span class="nav-label">Reminders</span>
-            <span class="nav-badge nav-badge-alert" id="nav-badge-reminders" hidden>0</span>
+            <span class="nav-label" data-i18n="nav_reminders">Reminders</span>
+            <span id="nav-badge-reminders" class="nav-badge nav-badge-alert" hidden>0</span>
           </button>
           <button class="nav-item" type="button" data-nav="growth">
             <span class="nav-icon" data-icon="camera"></span>
-            <span class="nav-label">Growth Diary</span>
+            <span class="nav-label" data-i18n="nav_growth">Growth Diary</span>
           </button>
           <button class="nav-item" type="button" data-nav="recommendations">
             <span class="nav-icon" data-icon="book-open"></span>
-            <span class="nav-label">Agri & Care Guide</span>
+            <span class="nav-label" data-i18n="nav_recommendations">Agri & Care Guide</span>
           </button>
           <button class="nav-item" type="button" data-nav="rewards">
             <span class="nav-icon" data-icon="award"></span>
-            <span class="nav-label">Rewards</span>
+            <span class="nav-label" data-i18n="nav_rewards">Rewards</span>
           </button>
           <button class="nav-item" type="button" data-nav="insights">
             <span class="nav-icon" data-icon="bar-chart-3"></span>
-            <span class="nav-label">Impact & Insights</span>
+            <span class="nav-label" data-i18n="nav_insights">Impact & Insights</span>
           </button>
           <button class="nav-item" type="button" data-nav="settings">
             <span class="nav-icon" data-icon="settings"></span>
-            <span class="nav-label">Settings</span>
+            <span class="nav-label" data-i18n="nav_settings">Settings</span>
           </button>
         </nav>
 
@@ -127,7 +132,7 @@
               title="Set or change your live location"
             >
               <span data-icon="map-pin"></span>
-              <span class="desktop-label">Location</span>
+              <span class="desktop-label" data-i18n="btn_location">Location</span>
             </button>
             <button
               id="topbar-reminder-btn"
@@ -136,16 +141,16 @@
               aria-label="Open reminder centre"
             >
               <span data-icon="bell"></span>
-              <span class="desktop-label">Reminders</span>
+              <span class="desktop-label" data-i18n="btn_reminders">Reminders</span>
               <span id="topbar-reminder-badge" class="pill-count" hidden>0</span>
             </button>
             <button id="topbar-schedule-btn" class="btn btn-secondary" type="button">
               <span data-icon="calendar-plus"></span>
-              <span class="desktop-label">Schedule Care</span>
+              <span class="desktop-label" data-i18n="btn_schedule">Schedule Care</span>
             </button>
             <button id="topbar-add-plant-btn" class="btn btn-primary" type="button">
               <span data-icon="plus"></span>
-              <span>Add Plant</span>
+              <span data-i18n="btn_add_plant">Add Plant</span>
             </button>
           </div>
         </header>

@@ -132,15 +132,29 @@ export async function fetchLiveWeather({
     past7Days.reduce((sum, d) => sum + (Number(d.precipMm) || 0), 0).toFixed(1)
   );
 
-  // Extract next 3 hours rain probability from hourly arrays (past 7 days = 168 hours)
+  // Extract next 24 hours for Safe-Spraying Window Strip
   const hourlyTimes = data.hourly?.time || [];
   const nowIsoPrefix = new Date().toISOString().slice(0, 13);
   let nextIdx = hourlyTimes.findIndex((t) => String(t).slice(0, 13) >= nowIsoPrefix);
-  if (nextIdx < 0) nextIdx = Math.max(0, hourlyTimes.length - 4);
+  if (nextIdx < 0) nextIdx = Math.max(0, hourlyTimes.length - 24);
   const next3hRainProbPct = Math.max(
     0,
     ...(data.hourly?.precipitation_probability?.slice(nextIdx, nextIdx + 3) || [0])
   );
+
+  const hourly24h = hourlyTimes.slice(nextIdx, nextIdx + 24).map((iso, offset) => {
+    const idx = nextIdx + offset;
+    const tempC = data.hourly?.temperature_2m?.[idx] ?? 25;
+    const windKmh = data.hourly?.wind_speed_10m?.[idx] ?? 0;
+    const rainProbPct = data.hourly?.precipitation_probability?.[idx] ?? 0;
+    return {
+      hourIso: iso,
+      timeLabel: String(iso).slice(11, 16),
+      tempC,
+      windKmh,
+      rainProbPct
+    };
+  });
 
   const snapshot = {
     locationName,
@@ -151,6 +165,8 @@ export async function fetchLiveWeather({
     fromCache: false,
     past7Days,
     past7DaysRainMm,
+    hourly24h,
+    hourlySprayTimeline: computeHourlySprayTimeline(hourly24h),
     current: {
       temperatureC: data.current?.temperature_2m ?? null,
       humidityPct: data.current?.relative_humidity_2m ?? null,
@@ -165,6 +181,29 @@ export async function fetchLiveWeather({
 
   saveCachedWeather(snapshot);
   return snapshot;
+}
+
+/**
+ * Classifies each of the next 24 hours into SAFE / CAUTION (Wind or Heat) / HOLD (Rain)
+ * so farmers can plan foliar or organic spraying at a glance.
+ */
+export function computeHourlySprayTimeline(hourly24h = []) {
+  return hourly24h.map((slot) => {
+    const rain = Number(slot.rainProbPct ?? 0);
+    const wind = Number(slot.windKmh ?? 0);
+    const temp = Number(slot.tempC ?? 25);
+
+    if (rain >= 30) {
+      return { ...slot, status: 'HOLD_RAIN', tone: 'danger', shortLabel: 'Rain' };
+    }
+    if (wind >= 12) {
+      return { ...slot, status: 'HOLD_WIND', tone: 'warning', shortLabel: 'Wind' };
+    }
+    if (temp >= 32) {
+      return { ...slot, status: 'HOLD_HEAT', tone: 'warning', shortLabel: 'Heat' };
+    }
+    return { ...slot, status: 'SAFE', tone: 'success', shortLabel: 'Safe' };
+  });
 }
 
 /**

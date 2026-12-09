@@ -22,6 +22,7 @@ import { renderSettingsView } from './modules/settings.js';
 import { store } from './services/store.js';
 import { isCloudConfigured } from './services/supabaseClient.js';
 import { formatLongHeaderDate } from './utils/dateUtils.js';
+import { t } from './utils/i18n.js';
 import { closeModal, mountIcons, showToast } from './utils/ui.js';
 
 const ROUTE_TITLES = {
@@ -69,12 +70,17 @@ function syncChrome() {
   const metrics = store.getMetrics();
   const route = store.activeRoute;
   const activeRole = state.settings.role || 'citizen';
+  const activeLang = state.settings.language || 'en';
 
   document.body.classList.toggle('theme-soft-sage', state.settings.theme === 'soft-sage');
 
   const titleEl = document.getElementById('topbar-title');
   const dateEl = document.getElementById('topbar-date');
-  if (titleEl) titleEl.textContent = ROUTE_TITLES[route] || 'Dashboard';
+  const routeKey = `nav_${route}`;
+  if (titleEl) {
+    const localized = t(routeKey, activeLang);
+    titleEl.textContent = localized && localized !== routeKey ? localized : ROUTE_TITLES[route] || 'Dashboard';
+  }
   if (dateEl) dateEl.textContent = formatLongHeaderDate();
 
   document.querySelectorAll('[data-nav]').forEach((el) => {
@@ -83,6 +89,17 @@ function syncChrome() {
 
   document.querySelectorAll('[data-role-switch]').forEach((el) => {
     el.classList.toggle('is-active', el.getAttribute('data-role-switch') === activeRole);
+  });
+
+  document.querySelectorAll('[data-lang-switch]').forEach((el) => {
+    el.classList.toggle('is-active', el.getAttribute('data-lang-switch') === activeLang);
+  });
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key) {
+      el.textContent = t(key, activeLang);
+    }
   });
 
   const plantsBadge = document.getElementById('nav-badge-plants');
@@ -218,6 +235,14 @@ function initApp() {
       const label =
         nextRole === 'officer' ? 'Agricultural Officer' : nextRole === 'farmer' ? 'Farmer' : 'Citizen';
       showToast(`Switched to ${label} workspace.`, 'info');
+    });
+  });
+
+  document.querySelectorAll('[data-lang-switch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextLang = btn.getAttribute('data-lang-switch');
+      store.setLanguage(nextLang);
+      showToast(`Language switched to ${nextLang.toUpperCase()}.`, 'info');
     });
   });
 
