@@ -1,10 +1,10 @@
 /**
- * Module 1: Dashboard (Role-Aware + Live Open-Meteo Weather & Rain-Guard)
+ * Module 1: Online Dashboard (Live Open-Meteo Observed Weather, Safe Spraying Window & Role KPIs)
  */
 
 import Chart from 'chart.js/auto';
 import { store } from '../services/store.js';
-import { computeSmartIrrigationAdvice } from '../services/weather.js';
+import { computeSafeSprayWindow, computeSmartIrrigationAdvice } from '../services/weather.js';
 import {
   formatDisplayDate,
   formatDisplayTime,
@@ -14,6 +14,7 @@ import {
 } from '../utils/dateUtils.js';
 import { escapeHtml, getGreeting } from '../utils/helpers.js';
 import { iconSpan, mountIcons, showToast, statusBadgeHtml } from '../utils/ui.js';
+import { openLocationSetupModal } from './locationModal.js';
 import { openPlantFormModal, openTaskFormModal } from './modals.js';
 
 let weeklyChartInstance = null;
@@ -28,34 +29,40 @@ export function destroyDashboardCharts() {
 function renderWeatherStripHtml(state) {
   const weather = store.getWeather();
   const loading = store.weatherLoading;
-  const locName = state.settings?.weatherLocation?.name || 'Bengaluru, Karnataka';
+  const locName = state.settings?.weatherLocation?.name || 'Location not set';
   const advice = computeSmartIrrigationAdvice(weather, { isOutdoor: true, cropKc: 1.0, areaSqM: 6 });
+  const spray = computeSafeSprayWindow(weather);
 
   if (!weather) {
     return `
-      <section class="weather-strip" aria-label="Live Weather & Rain-Guard">
+      <section class="weather-strip" aria-label="Live Weather & Safe Spray Telemetry">
         <div style="display:flex; align-items:center; gap:10px;">
           ${iconSpan('cloud')}
           <div>
-            <strong>Live Rain-Guard Weather (${escapeHtml(locName)})</strong>
+            <strong>Live Weather & Location (${escapeHtml(locName)})</strong>
             <div class="muted-text" style="font-size:0.82rem;">
-              ${loading ? 'Fetching real-time Open-Meteo forecast & ET₀...' : 'Connect online to load live ET₀ & rainfall guard.'}
+              ${loading ? 'Fetching real-time Open-Meteo observed rain, wind & ET₀...' : 'Set your location or sync online weather.'}
             </div>
           </div>
         </div>
-        <button class="btn btn-secondary btn-sm" type="button" id="dash-refresh-weather" ${loading ? 'disabled' : ''}>
-          ${iconSpan('refresh-cw')} ${loading ? 'Refreshing...' : 'Sync Weather'}
-        </button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary btn-sm" type="button" id="dash-change-location">
+            ${iconSpan('map-pin')} Change Location
+          </button>
+          <button class="btn btn-primary btn-sm" type="button" id="dash-refresh-weather" ${loading ? 'disabled' : ''}>
+            ${iconSpan('refresh-cw')} ${loading ? 'Syncing...' : 'Sync Live'}
+          </button>
+        </div>
       </section>
     `;
   }
 
   const today = weather.daily?.[0] || {};
   return `
-    <section class="weather-strip" aria-label="Live Weather & Rain-Guard">
-      <div style="display:flex; flex-direction:column; gap:4px;">
+    <section class="weather-strip" aria-label="Live Weather & Safe Spray Telemetry">
+      <div style="display:flex; flex-direction:column; gap:5px; max-width:540px;">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <strong>${iconSpan('cloud-rain')} ${escapeHtml(weather.locationName)}</strong>
+          <strong>${iconSpan('map-pin')} ${escapeHtml(weather.locationName)}</strong>
           <span class="badge ${
             advice.tone === 'success'
               ? 'badge-completed'
@@ -63,38 +70,48 @@ function renderWeatherStripHtml(state) {
                 ? 'badge-due-today'
                 : 'badge-upcoming'
           }">${escapeHtml(advice.badge)}</span>
+          <span class="badge ${
+            spray.tone === 'success'
+              ? 'badge-completed'
+              : spray.tone === 'danger'
+                ? 'badge-overdue'
+                : 'badge-due-today'
+          }">${escapeHtml(spray.badge)}</span>
         </div>
-        <div class="muted-text" style="font-size:0.82rem;">${escapeHtml(advice.reason)}</div>
+        <div class="muted-text" style="font-size:0.82rem;">${escapeHtml(spray.reason)}</div>
       </div>
 
       <div class="weather-metrics">
         <div class="weather-stat">
-          <span class="weather-stat-label">Temp / Sky</span>
-          <span class="weather-stat-value">${weather.current?.temperatureC ?? '—'}°C · ${escapeHtml(
-            weather.current?.condition || ''
+          <span class="weather-stat-label">Live Temp / Wind</span>
+          <span class="weather-stat-value">${weather.current?.temperatureC ?? '—'}°C · ${
+            weather.current?.windKmh ?? '—'
+          } km/h</span>
+        </div>
+        <div class="weather-stat">
+          <span class="weather-stat-label">Observed 7d Rain</span>
+          <span class="weather-stat-value">${weather.past7DaysRainMm ?? 0} mm</span>
+        </div>
+        <div class="weather-stat">
+          <span class="weather-stat-label">Today ET₀ / UV</span>
+          <span class="weather-stat-value">${today.et0Mm ?? '—'} mm · UV ${today.uvMax ?? '—'}</span>
+        </div>
+        <div class="weather-stat">
+          <span class="weather-stat-label">Sun (Rise / Set)</span>
+          <span class="weather-stat-value">${escapeHtml(today.sunrise || '—')} / ${escapeHtml(
+            today.sunset || '—'
           )}</span>
         </div>
-        <div class="weather-stat">
-          <span class="weather-stat-label">Rain Prob</span>
-          <span class="weather-stat-value">${today.precipProbPct ?? 0}% (${today.precipMm ?? 0} mm)</span>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-secondary btn-sm" type="button" id="dash-change-location">
+            ${iconSpan('map-pin')} Location
+          </button>
+          <button class="icon-btn" type="button" id="dash-refresh-weather" title="Refresh live Open-Meteo weather" ${
+            loading ? 'disabled' : ''
+          }>
+            ${iconSpan('refresh-cw')}
+          </button>
         </div>
-        <div class="weather-stat">
-          <span class="weather-stat-label">ET₀ (FAO-56)</span>
-          <span class="weather-stat-value">${today.et0Mm ?? '—'} mm/d</span>
-        </div>
-        <div class="weather-stat">
-          <span class="weather-stat-label">Soil Model*</span>
-          <span class="weather-stat-value">${
-            weather.current?.modeledSoilMoisturePct !== null
-              ? `${weather.current.modeledSoilMoisturePct}%`
-              : '—'
-          }</span>
-        </div>
-        <button class="icon-btn" type="button" id="dash-refresh-weather" title="Refresh live Open-Meteo weather" ${
-          loading ? 'disabled' : ''
-        }>
-          ${iconSpan('refresh-cw')}
-        </button>
       </div>
     </section>
   `;
@@ -118,7 +135,7 @@ export function renderDashboard(container, { navigate }) {
       <section class="welcome-banner">
         <div>
           <h2>${escapeHtml(getGreeting())}, ${escapeHtml(settings.displayName)}</h2>
-          <p>${escapeHtml(formatLongHeaderDate())} — Your botanical & community care workspace is ready.</p>
+          <p>${escapeHtml(formatLongHeaderDate())} — Your live plant & agricultural workspace is online.</p>
         </div>
         <div class="banner-actions">
           <button class="btn btn-primary" type="button" id="dash-empty-add">
@@ -134,8 +151,8 @@ export function renderDashboard(container, { navigate }) {
         <div class="empty-state-icon">${iconSpan('sprout')}</div>
         <h3>Start Your Smart Plant Care Routine</h3>
         <p>
-          Add your first indoor or garden plant to track watering schedules, get priority reminders,
-          log growth photos, or switch to Farmer / Agricultural Officer mode in the sidebar.
+          Add your first indoor or garden plant, inspect live nearby nurseries & agri offices on the map,
+          or switch to Farmer / Agricultural Officer mode in the sidebar.
         </p>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
           <button class="btn btn-primary" type="button" id="dash-card-add">
@@ -153,7 +170,7 @@ export function renderDashboard(container, { navigate }) {
     const handleAdd = () => openPlantFormModal();
     const handleDemo = async () => {
       await store.loadDemoData();
-      showToast('Loaded 5 sample plants, field plots, trees, and community alerts.', 'success');
+      showToast('Loaded sample plants, field plots, trees, and community alerts.', 'success');
     };
 
     container.querySelector('#dash-empty-add')?.addEventListener('click', handleAdd);
@@ -161,6 +178,7 @@ export function renderDashboard(container, { navigate }) {
     container.querySelector('#dash-empty-demo')?.addEventListener('click', handleDemo);
     container.querySelector('#dash-card-demo')?.addEventListener('click', handleDemo);
     container.querySelector('#dash-refresh-weather')?.addEventListener('click', () => store.refreshWeather(true));
+    container.querySelector('#dash-change-location')?.addEventListener('click', () => openLocationSetupModal());
     return;
   }
 
@@ -180,6 +198,11 @@ export function renderDashboard(container, { navigate }) {
       : role === 'farmer'
         ? 'Farmer Field Workspace'
         : 'Citizen & Home Garden Workspace';
+
+  const totalIrrigatedLitres = (state.irrigationLogs || []).reduce(
+    (sum, l) => sum + (Number(l.litresApplied) || 0),
+    0
+  );
 
   container.innerHTML = `
     ${weatherHtml}
@@ -205,7 +228,7 @@ export function renderDashboard(container, { navigate }) {
       <div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
           <span class="badge badge-upcoming">${escapeHtml(roleLabel)}</span>
-          <span class="badge badge-completed">${metrics.waterSavedLitres} L Rain-Guard Water Saved</span>
+          <span class="badge badge-completed">${totalIrrigatedLitres} L Logged Irrigation</span>
         </div>
         <h2>${escapeHtml(getGreeting())}, ${escapeHtml(settings.displayName)}</h2>
         <p>${escapeHtml(formatLongHeaderDate())} — ${
@@ -258,9 +281,9 @@ export function renderDashboard(container, { navigate }) {
             </div>
             <div class="kpi-card">
               <div>
-                <span class="kpi-label">Water Saved (Rain-Guard)</span>
-                <div class="kpi-value">${metrics.waterSavedLitres} L</div>
-                <div class="kpi-meta">Zero-hardware ET₀ model</div>
+                <span class="kpi-label">Logged Irrigation</span>
+                <div class="kpi-value">${totalIrrigatedLitres} L</div>
+                <div class="kpi-meta">Measured pump/drip logs</div>
               </div>
               <div class="kpi-icon is-success">${iconSpan('droplets')}</div>
             </div>
@@ -377,7 +400,7 @@ export function renderDashboard(container, { navigate }) {
     <section class="card">
       <div class="section-header">
         <h3 class="section-title">Recent Plant Activity</h3>
-        <button class="btn btn-ghost btn-sm" type="button" id="dash-view-insights">Care Insights</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="dash-view-insights">Impact & Insights</button>
       </div>
       ${
         recentCompleted.length === 0
@@ -423,6 +446,7 @@ export function renderDashboard(container, { navigate }) {
   container.querySelector('#dash-view-insights')?.addEventListener('click', () => navigate('insights'));
   container.querySelector('#dash-open-community')?.addEventListener('click', () => navigate('community'));
   container.querySelector('#dash-refresh-weather')?.addEventListener('click', () => store.refreshWeather(true));
+  container.querySelector('#dash-change-location')?.addEventListener('click', () => openLocationSetupModal());
 
   container.querySelectorAll('[data-complete-task]').forEach((btn) => {
     btn.addEventListener('click', () => {

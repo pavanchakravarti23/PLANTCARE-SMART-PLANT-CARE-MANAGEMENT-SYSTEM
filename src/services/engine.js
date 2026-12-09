@@ -824,6 +824,8 @@ export function addAdoptedTreeInState(state, treeInput) {
     species: species.slice(0, 120),
     nickname: String(treeInput.nickname || species).trim().slice(0, 120),
     wardLocation: String(treeInput.wardLocation || 'Community Park').trim().slice(0, 140),
+    latitude: typeof treeInput.latitude === 'number' ? treeInput.latitude : null,
+    longitude: typeof treeInput.longitude === 'number' ? treeInput.longitude : null,
     plantedDate: isValidLocalDate(treeInput.plantedDate) ? treeInput.plantedDate : getTodayLocal(),
     lastWateredDate: isValidLocalDate(treeInput.lastWateredDate) ? treeInput.lastWateredDate : getTodayLocal(),
     healthStatus: ['Thriving', 'Needs Water', 'Attention Needed'].includes(treeInput.healthStatus)
@@ -832,6 +834,7 @@ export function addAdoptedTreeInState(state, treeInput) {
     caregiverName: String(treeInput.caregiverName || state.settings?.displayName || 'Citizen').slice(0, 80),
     notes: String(treeInput.notes || '').trim().slice(0, 800),
     imageId: treeInput.imageId || null,
+    photoUrl: treeInput.photoUrl || null,
     fallbackImage: treeInput.fallbackImage || './images/tulsi.svg'
   };
 
@@ -890,10 +893,13 @@ export function addCommunityReportInState(state, reportInput) {
     reporterName: String(reportInput.reporterName || state.settings?.displayName || 'Farmer').slice(0, 80),
     reporterRole: reportInput.reporterRole || state.settings?.role || 'farmer',
     locationWard: String(reportInput.locationWard || 'Local Ward').trim().slice(0, 120),
+    latitude: typeof reportInput.latitude === 'number' ? reportInput.latitude : null,
+    longitude: typeof reportInput.longitude === 'number' ? reportInput.longitude : null,
     cropOrPlant: cropOrPlant.slice(0, 100),
     severity: ['low', 'medium', 'high'].includes(reportInput.severity) ? reportInput.severity : 'medium',
     symptoms: Array.isArray(reportInput.symptoms) ? reportInput.symptoms : [],
     description: description.slice(0, 1000),
+    photoUrl: reportInput.photoUrl || null,
     status: 'pending',
     officerNotes: '',
     createdAt: new Date().toISOString()
@@ -970,5 +976,115 @@ export function recordWaterSavedInState(state, litres = 10) {
         waterSavedLitres: (Number(state.impact?.waterSavedLitres) || 0) + add
       }
     }
+  };
+}
+
+/**
+ * Logs actual measured irrigation (flowRateLpm * durationMinutes = exact Litres applied).
+ */
+export function addIrrigationLogInState(state, input) {
+  const targetName = String(input.targetName || '').trim();
+  if (!targetName) throw new Error('Plot or plant name is required.');
+  const flowRateLpm = Math.max(0.1, Number(input.flowRateLpm) || 1);
+  const durationMinutes = Math.max(1, Number(input.durationMinutes) || 1);
+  const litresApplied = Math.round(flowRateLpm * durationMinutes);
+
+  const entry = {
+    id: input.id || generateId('irr'),
+    targetName: targetName.slice(0, 120),
+    date: isValidLocalDate(input.date) ? input.date : getTodayLocal(),
+    flowRateLpm,
+    durationMinutes,
+    litresApplied,
+    source: String(input.source || 'Drip / Borewell').slice(0, 80)
+  };
+
+  return {
+    state: {
+      ...state,
+      irrigationLogs: [entry, ...(state.irrigationLogs || [])]
+    },
+    entry
+  };
+}
+
+/**
+ * Logs actual Farmer input expenses or harvest sales (₹ and kg) — zero predicted math.
+ */
+export function addCropLedgerEntryInState(state, input) {
+  const cropName = String(input.cropName || '').trim();
+  const category = String(input.category || '').trim();
+  const amountInr = Math.max(0, Number(input.amountInr) || 0);
+  if (!cropName || !category) throw new Error('Crop name and category are required.');
+
+  const entry = {
+    id: input.id || generateId('led'),
+    cropName: cropName.slice(0, 120),
+    type: input.type === 'harvest' ? 'harvest' : 'expense',
+    category: category.slice(0, 80),
+    date: isValidLocalDate(input.date) ? input.date : getTodayLocal(),
+    quantityKg: Math.max(0, Number(input.quantityKg) || 0),
+    amountInr,
+    notes: String(input.notes || '').slice(0, 400)
+  };
+
+  return {
+    state: {
+      ...state,
+      cropLedger: [entry, ...(state.cropLedger || [])]
+    },
+    entry
+  };
+}
+
+export function computeCropFinancials(state) {
+  const entries = state.cropLedger || [];
+  const totalExpensesInr = entries
+    .filter((e) => e.type === 'expense')
+    .reduce((sum, e) => sum + (Number(e.amountInr) || 0), 0);
+  const totalRevenueInr = entries
+    .filter((e) => e.type === 'harvest')
+    .reduce((sum, e) => sum + (Number(e.amountInr) || 0), 0);
+  const totalHarvestKg = entries
+    .filter((e) => e.type === 'harvest')
+    .reduce((sum, e) => sum + (Number(e.quantityKg) || 0), 0);
+  const netProfitInr = totalRevenueInr - totalExpensesInr;
+  const actualCostPerKg =
+    totalHarvestKg > 0 ? Number((totalExpensesInr / totalHarvestKg).toFixed(2)) : null;
+
+  return {
+    totalExpensesInr,
+    totalRevenueInr,
+    totalHarvestKg,
+    netProfitInr,
+    actualCostPerKg
+  };
+}
+
+/**
+ * Logs a verified local Mandi price entry.
+ */
+export function addMandiPriceInState(state, input) {
+  const mandiName = String(input.mandiName || '').trim();
+  const crop = String(input.crop || '').trim();
+  if (!mandiName || !crop) throw new Error('Mandi name and crop are required.');
+
+  const entry = {
+    id: input.id || generateId('mandi'),
+    mandiName: mandiName.slice(0, 120),
+    crop: crop.slice(0, 80),
+    minPrice: Math.max(0, Number(input.minPrice) || 0),
+    modalPrice: Math.max(0, Number(input.modalPrice) || 0),
+    maxPrice: Math.max(0, Number(input.maxPrice) || 0),
+    date: isValidLocalDate(input.date) ? input.date : getTodayLocal(),
+    verifiedBy: String(input.verifiedBy || state.settings?.displayName || 'Agri Officer').slice(0, 80)
+  };
+
+  return {
+    state: {
+      ...state,
+      mandiPrices: [entry, ...(state.mandiPrices || [])]
+    },
+    entry
   };
 }

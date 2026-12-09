@@ -1,5 +1,5 @@
 /**
- * Module 9: Settings, Weather Location, PWA App Install, Supabase Cloud Sync & Backup
+ * Module 9: Settings, Live Location, Supabase Auth & Cloud Sync, Agmarknet Key & Backup
  */
 
 import { NotificationService } from '../services/notification.js';
@@ -10,10 +10,10 @@ import {
   isCloudConfigured,
   saveSupabaseConfig
 } from '../services/supabaseClient.js';
-import { searchWeatherLocation } from '../services/weather.js';
 import { getTodayLocal } from '../utils/dateUtils.js';
 import { downloadJsonFile, escapeHtml } from '../utils/helpers.js';
 import { confirmDialog, iconSpan, mountIcons, showToast } from '../utils/ui.js';
+import { openLocationSetupModal } from './locationModal.js';
 
 export function renderSettingsView(container) {
   const state = store.getState();
@@ -22,20 +22,20 @@ export function renderSettingsView(container) {
   const notifPermission = NotificationService.getPermission();
   const sbConfig = getSavedSupabaseConfig();
   const cloudReady = isCloudConfigured();
+  const cloudUser = store.cloudUser;
 
   container.innerHTML = `
     <div class="notice-banner" style="margin-bottom:20px;">
-      ${iconSpan('shield-check')}
+      ${iconSpan('wifi')}
       <div>
-        <strong>Storage & Real-Time Sync Architecture:</strong> Personal plants, schedules, and growth photos persist locally
-        in browser LocalStorage & IndexedDB for offline-first speed. Live weather uses Open-Meteo (zero API keys), and
-        community Farmer ↔ Officer sync runs via cross-tab BroadcastChannel or live Supabase Realtime when connected below.
+        <strong>Online Real-Time Architecture:</strong> PlantCare connects online to Open-Meteo (live observed rain, wind, ET₀),
+        OpenStreetMap & Overpass (live maps, nearby nurseries & agri offices), and Supabase Realtime & Auth when configured below.
       </div>
     </div>
 
     <div class="grid-2" style="margin-bottom:20px;">
       <section class="card">
-        <h3 class="section-title" style="margin-bottom:14px;">Profile, Role & Weather Location</h3>
+        <h3 class="section-title" style="margin-bottom:14px;">Profile, Role & Live Location</h3>
         <form id="settings-form">
           <div class="form-grid">
             <div class="form-group">
@@ -94,15 +94,20 @@ export function renderSettingsView(container) {
             </div>
 
             <div class="form-group full-width">
-              <label class="form-label" for="set-weather-city">Weather & ET₀ Forecast City / Village</label>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <input class="form-control" id="set-weather-city" type="text" style="flex:1; min-width:180px;"
-                  value="${escapeHtml(settings.weatherLocation?.name || 'Bengaluru, Karnataka, India')}"
-                  placeholder="Enter city or town name..." />
-                <button class="btn btn-secondary btn-sm" type="button" id="set-weather-search">Lookup</button>
-                <button class="btn btn-secondary btn-sm" type="button" id="set-weather-gps">Use GPS</button>
+              <label class="form-label">Active Confirmed Location</label>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-subtle);">
+                <span>${escapeHtml(settings.weatherLocation?.name || 'Not set')}</span>
+                <button class="btn btn-secondary btn-sm" type="button" id="set-open-location">
+                  ${iconSpan('map-pin')} Change Location
+                </button>
               </div>
-              <div id="set-weather-results" style="margin-top:6px;"></div>
+            </div>
+
+            <div class="form-group full-width">
+              <label class="form-label" for="set-datagov-key">Optional India Agmarknet API Key (data.gov.in)</label>
+              <input class="form-control" id="set-datagov-key" name="dataGovApiKey" type="password"
+                placeholder="Optional free key from data.gov.in for live Mandi rates..."
+                value="${escapeHtml(settings.dataGovApiKey || '')}" />
             </div>
           </div>
 
@@ -120,27 +125,17 @@ export function renderSettingsView(container) {
       </section>
 
       <section class="card">
-        <h3 class="section-title" style="margin-bottom:14px;">Install App (PWA) & Supabase Cloud Sync</h3>
+        <h3 class="section-title" style="margin-bottom:14px;">Supabase Cloud Realtime & Account</h3>
         <div style="display:flex; flex-direction:column; gap:14px;">
-          <div style="padding:12px; background:var(--bg-sage-soft); border-radius:var(--radius-sm);">
-            <strong>${iconSpan('smartphone')} Install PlantCare on Mobile or Laptop</strong>
-            <p class="muted-text" style="margin:4px 0 10px;">
-              PlantCare is a Progressive Web App (PWA). Install it from Chrome/Edge onto Windows Desktop or Android Home Screen for standalone app window + offline shell support.
-            </p>
-            <button class="btn btn-primary btn-sm" type="button" id="set-pwa-install">
-              ${iconSpan('smartphone')} ${store.deferredInstallPrompt ? 'Install PlantCare App Now' : 'How to Install App'}
-            </button>
-          </div>
-
           <form id="supabase-config-form" style="padding:12px; background:var(--bg-subtle); border-radius:var(--radius-sm);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <strong>Supabase Real-Time Cloud Sync (Free Tier)</strong>
+              <strong>Supabase Project Connection</strong>
               <span class="badge ${cloudReady ? 'badge-completed' : 'badge-neutral'}">
-                ${cloudReady ? 'Configured' : 'Local / Tab Sync'}
+                ${cloudReady ? 'Cloud Connected' : 'Local / Cross-Tab Sync'}
               </span>
             </div>
             <p class="muted-text" style="margin:0 0 10px; font-size:0.8rem;">
-              Run <code>supabase/schema.sql</code> in your Supabase SQL Editor and paste your Project URL + Anon Key below for live multi-device Farmer ↔ Officer sync.
+              Run <code>supabase/schema.sql</code> in Supabase SQL Editor and paste your Project URL + Anon Key for live cross-device Farmer ↔ Officer sync & cloud photo storage.
             </p>
             <div class="form-grid">
               <div class="form-group full-width">
@@ -158,11 +153,45 @@ export function renderSettingsView(container) {
               <button class="btn btn-secondary btn-sm" type="submit">Save Cloud Credentials</button>
               ${
                 cloudReady
-                  ? `<button class="btn btn-secondary btn-sm" type="button" id="sb-sync-now">Sync Now</button>`
+                  ? `<button class="btn btn-secondary btn-sm" type="button" id="sb-sync-now">Sync Cloud Now</button>`
                   : ''
               }
             </div>
           </form>
+
+          <div style="padding:12px; background:var(--bg-sage-soft); border-radius:var(--radius-sm);">
+            <strong>Supabase User Authentication</strong>
+            ${
+              cloudUser
+                ? `<p class="muted-text" style="margin:4px 0 10px;">Signed in as <strong>${escapeHtml(
+                    cloudUser.email
+                  )}</strong></p>
+                  <button class="btn btn-secondary btn-sm" type="button" id="sb-signout-btn">Sign Out</button>`
+                : `<p class="muted-text" style="margin:4px 0 10px; font-size:0.8rem;">
+                    ${
+                      cloudReady
+                        ? 'Sign in or create an account to tag reports and advisories to your verified email.'
+                        : 'Configure Supabase credentials above first to enable cloud sign-in.'
+                    }
+                  </p>
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <input class="form-control" id="sb-auth-email" type="email" placeholder="Email address" />
+                    </div>
+                    <div class="form-group">
+                      <input class="form-control" id="sb-auth-pass" type="password" placeholder="Password (6+ chars)" />
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:8px; margin-top:8px;">
+                    <button class="btn btn-primary btn-sm" type="button" id="sb-signin-btn" ${
+                      cloudReady ? '' : 'disabled'
+                    }>Sign In</button>
+                    <button class="btn btn-secondary btn-sm" type="button" id="sb-signup-btn" ${
+                      cloudReady ? '' : 'disabled'
+                    }>Create Account</button>
+                  </div>`
+            }
+          </div>
         </div>
       </section>
     </div>
@@ -173,7 +202,7 @@ export function renderSettingsView(container) {
         <div style="padding:12px; background:var(--bg-subtle); border-radius:var(--radius-sm);">
           <strong>Export Application Data (JSON)</strong>
           <p class="muted-text" style="margin:4px 0 10px;">
-            Downloads plants, plots, adopted trees, reports, advisories, tasks, rewards, and photos.
+            Downloads plants, plots, irrigation logs, crop ledger, adopted trees, reports, advisories, and photos.
           </p>
           <button class="btn btn-secondary btn-sm" type="button" id="set-export-btn">
             ${iconSpan('download')} Export JSON Backup
@@ -196,8 +225,8 @@ export function renderSettingsView(container) {
           <p class="muted-text" style="margin:4px 0 10px;">
             ${
               meta?.demoLoaded
-                ? 'Sample garden, plots, civic saplings, and advisories are currently loaded.'
-                : 'Load 5 sample plants, 2 farmer plots, 2 civic trees, and officer advisories.'
+                ? 'Sample garden, plots, irrigation logs, ledger, trees, and advisories are loaded.'
+                : 'Load sample plants, farmer plots, crop ledger, civic trees, and officer advisories.'
             }
           </p>
           <button class="btn btn-secondary btn-sm" type="button" id="set-load-demo">
@@ -220,6 +249,8 @@ export function renderSettingsView(container) {
 
   mountIcons(container);
 
+  container.querySelector('#set-open-location')?.addEventListener('click', () => openLocationSetupModal());
+
   const form = container.querySelector('#settings-form');
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -228,6 +259,7 @@ export function renderSettingsView(container) {
     const theme = form.theme.value;
     const dateFormat = form.dateFormat.value;
     const timeFormat = form.timeFormat.value;
+    const dataGovApiKey = form.dataGovApiKey.value.trim();
     let notificationsEnabled = form.notificationsEnabled.value === 'true';
 
     if (notificationsEnabled && NotificationService.isSupported() && NotificationService.getPermission() === 'default') {
@@ -239,77 +271,13 @@ export function renderSettingsView(container) {
       displayName,
       role,
       theme,
+      dataGovApiKey,
       notificationsEnabled,
       preferences: { dateFormat, timeFormat }
     });
 
     document.body.classList.toggle('theme-soft-sage', theme === 'soft-sage');
     showToast('Preferences saved.', 'success');
-  });
-
-  container.querySelector('#set-weather-search')?.addEventListener('click', async () => {
-    const query = container.querySelector('#set-weather-city')?.value;
-    const resultsBox = container.querySelector('#set-weather-results');
-    if (!query || !resultsBox) return;
-    resultsBox.innerHTML = '<span class="muted-text">Searching Open-Meteo locations...</span>';
-    try {
-      const matches = await searchWeatherLocation(query);
-      if (matches.length === 0) {
-        resultsBox.innerHTML = '<span class="muted-text">No matching towns/cities found.</span>';
-        return;
-      }
-      resultsBox.innerHTML = matches
-        .map(
-          (m, idx) =>
-            `<button type="button" class="btn btn-ghost btn-sm" data-pick-loc="${idx}">${escapeHtml(m.name)}</button>`
-        )
-        .join(' ');
-      resultsBox.querySelectorAll('[data-pick-loc]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const picked = matches[Number(btn.getAttribute('data-pick-loc'))];
-          store.updateSettings({ weatherLocation: picked });
-          await store.refreshWeather(true);
-          showToast(`Weather location set to ${picked.name}.`, 'success');
-        });
-      });
-    } catch {
-      resultsBox.innerHTML = '<span class="form-error">Unable to reach Open-Meteo geocoding right now.</span>';
-    }
-  });
-
-  container.querySelector('#set-weather-gps')?.addEventListener('click', () => {
-    if (!navigator.geolocation) {
-      showToast('Browser geolocation is unavailable.', 'error');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        store.updateSettings({
-          weatherLocation: {
-            name: `GPS (${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)})`,
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude
-          }
-        });
-        await store.refreshWeather(true);
-        showToast('Live weather synced to GPS coordinates.', 'success');
-      },
-      () => showToast('Location permission denied.', 'error')
-    );
-  });
-
-  container.querySelector('#set-pwa-install')?.addEventListener('click', async () => {
-    if (store.deferredInstallPrompt) {
-      store.deferredInstallPrompt.prompt();
-      const choice = await store.deferredInstallPrompt.userChoice;
-      store.deferredInstallPrompt = null;
-      if (choice?.outcome === 'accepted') showToast('PlantCare installed!', 'success');
-      return;
-    }
-    showToast(
-      'In Chrome/Edge, click the "Install PlantCare" icon in the address bar (or Menu -> Install App).',
-      'info'
-    );
   });
 
   container.querySelector('#supabase-config-form')?.addEventListener('submit', async (e) => {
@@ -329,7 +297,43 @@ export function renderSettingsView(container) {
 
   container.querySelector('#sb-sync-now')?.addEventListener('click', async () => {
     const ok = await store.syncCommunityFromCloud();
-    showToast(ok ? 'Synced community reports & advisories from Supabase!' : 'Sync unavailable — check schema/keys.', ok ? 'success' : 'error');
+    showToast(ok ? 'Synced community data from Supabase!' : 'Sync failed — check schema/keys.', ok ? 'success' : 'error');
+  });
+
+  container.querySelector('#sb-signin-btn')?.addEventListener('click', async () => {
+    const email = container.querySelector('#sb-auth-email')?.value.trim();
+    const pass = container.querySelector('#sb-auth-pass')?.value;
+    try {
+      const user = await RealtimeSyncService.signIn(email, pass);
+      store.cloudUser = user;
+      showToast(`Signed in as ${user.email}`, 'success');
+      renderSettingsView(container);
+    } catch (err) {
+      showToast(err?.message || 'Sign in failed.', 'error');
+    }
+  });
+
+  container.querySelector('#sb-signup-btn')?.addEventListener('click', async () => {
+    const email = container.querySelector('#sb-auth-email')?.value.trim();
+    const pass = container.querySelector('#sb-auth-pass')?.value;
+    try {
+      const user = await RealtimeSyncService.signUp(email, pass, {
+        displayName: state.settings.displayName,
+        role: state.settings.role
+      });
+      store.cloudUser = user;
+      showToast('Account created! Check email if confirmation is enabled.', 'success');
+      renderSettingsView(container);
+    } catch (err) {
+      showToast(err?.message || 'Sign up failed.', 'error');
+    }
+  });
+
+  container.querySelector('#sb-signout-btn')?.addEventListener('click', async () => {
+    await RealtimeSyncService.signOut();
+    store.cloudUser = null;
+    showToast('Signed out of Supabase.', 'info');
+    renderSettingsView(container);
   });
 
   container.querySelector('#set-test-notif')?.addEventListener('click', async () => {
@@ -414,7 +418,4 @@ export function renderSettingsView(container) {
       showToast('All local PlantCare data cleared.', 'info');
     }
   });
-
-  // Unused import guard
-  void RealtimeSyncService;
 }

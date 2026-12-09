@@ -71,7 +71,8 @@
     text-overflow: ellipsis;
   }
 
-  #topbar-install-btn {
+  #topbar-install-btn,
+  #topbar-location-btn {
     display: none;
   }
 

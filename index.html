@@ -93,8 +93,8 @@
           <div class="storage-pill">
             <span class="storage-dot" id="sidebar-sync-dot"></span>
             <div class="storage-pill-text">
-              <strong id="sidebar-sync-title">Offline-First Sync</strong>
-              <span id="sidebar-demo-status">Private to this device</span>
+              <strong id="sidebar-sync-title">Online · Open APIs</strong>
+              <span id="sidebar-demo-status">Location pending</span>
             </div>
           </div>
         </div>
@@ -121,14 +121,13 @@
 
           <div class="topbar-actions">
             <button
-              id="topbar-install-btn"
+              id="topbar-location-btn"
               class="btn btn-secondary btn-sm"
               type="button"
-              hidden
-              title="Install PlantCare as an app"
+              title="Set or change your live location"
             >
-              <span data-icon="smartphone"></span>
-              <span class="desktop-label">Install App</span>
+              <span data-icon="map-pin"></span>
+              <span class="desktop-label">Location</span>
             </button>
             <button
               id="topbar-reminder-btn"
@@ -150,6 +149,13 @@
             </button>
           </div>
         </header>
+
+        <div id="offline-guard-banner" class="notice-banner is-danger" hidden style="margin:14px 28px 0; border-radius:var(--radius-sm);">
+          <span data-icon="wifi-off"></span>
+          <div>
+            <strong>Internet Connection Required:</strong> PlantCare is an online real-time platform for live meteorological telemetry, nearby agricultural services, and community mapping. Reconnect to continue syncing.
+          </div>
+        </div>
 
         <main id="main-content" class="main-content" tabindex="-1"></main>
 

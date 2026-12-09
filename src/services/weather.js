@@ -1,11 +1,14 @@
 /**
- * Real-time Meteorological & Software Irrigation Service (Zero-Hardware).
- * Uses Open-Meteo's free, keyless forecast & geocoding APIs including
- * FAO-56 Reference Evapotranspiration (ET0) and modeled topsoil moisture.
+ * Real-Time Online Meteorological & Agronomic Telemetry Service (Zero Hardware).
+ * Uses Open-Meteo's keyless API to fetch:
+ *  - Actual observed past 7 days of rainfall & temperatures (past_days=7)
+ *  - Live current conditions (wind speed, temperature, humidity, precipitation)
+ *  - Live safe-spraying window physics check (wind < 12 km/h, dry, < 32°C)
+ *  - Official FAO-56 Reference Evapotranspiration (ET0), sunrise, sunset & UV index
  */
 
-const WEATHER_CACHE_KEY = 'plantcare_weather_cache_v1';
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const WEATHER_CACHE_KEY = 'plantcare_weather_cache_v2';
+const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
 const WEATHER_LABELS = {
   0: 'Clear sky',
@@ -45,31 +48,35 @@ export function saveCachedWeather(snapshot) {
   try {
     localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(snapshot));
   } catch {
-    // Ignore storage quota issues
+    // Ignore storage quota errors
   }
 }
 
 /**
- * Resolves a city/village/district query via Open-Meteo Geocoding API.
+ * Resolves a city/village/pin query via Open-Meteo Geocoding API.
  */
 export async function searchWeatherLocation(query) {
   const q = String(query || '').trim();
   if (!q) return [];
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
     q
-  )}&count=5&language=en&format=json`;
+  )}&count=6&language=en&format=json`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Location lookup failed.');
   const json = await res.json();
   return (json.results || []).map((r) => ({
     name: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
+    locality: r.name || '',
+    district: r.admin2 || r.admin1 || '',
+    state: r.admin1 || '',
+    country: r.country || '',
     latitude: r.latitude,
     longitude: r.longitude
   }));
 }
 
 /**
- * Fetches live weather, 3-day ET0, precipitation probability, and modeled topsoil moisture.
+ * Fetches live weather, past-7-day observed rainfall, and 3-day forecast + ET0 + UV + sunrise/sunset.
  */
 export async function fetchLiveWeather({
   latitude = 12.9716,
@@ -92,9 +99,10 @@ export async function fetchLiveWeather({
     latitude: String(latitude),
     longitude: String(longitude),
     current: 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code',
-    hourly: 'soil_moisture_0_to_1cm,soil_moisture_1_to_3cm',
+    hourly: 'precipitation_probability,wind_speed_10m,temperature_2m',
     daily:
-      'temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration',
+      'temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration,sunrise,sunset,uv_index_max',
+    past_days: '7',
     forecast_days: '3',
     timezone: 'auto'
   });
@@ -105,12 +113,34 @@ export async function fetchLiveWeather({
   }
   const data = await res.json();
 
-  const soilSurfaceArr = data.hourly?.soil_moisture_0_to_1cm || [];
-  const currentHourIdx = Math.min(new Date().getHours(), Math.max(0, soilSurfaceArr.length - 1));
-  const modeledSoilMoisture =
-    typeof soilSurfaceArr[currentHourIdx] === 'number'
-      ? Number((soilSurfaceArr[currentHourIdx] * 100).toFixed(1))
-      : null;
+  const allDaily = (data.daily?.time || []).map((date, idx) => ({
+    date,
+    tempMaxC: data.daily.temperature_2m_max?.[idx] ?? null,
+    tempMinC: data.daily.temperature_2m_min?.[idx] ?? null,
+    precipMm: Number(data.daily.precipitation_sum?.[idx] ?? 0),
+    precipProbPct: data.daily.precipitation_probability_max?.[idx] ?? 0,
+    et0Mm: data.daily.et0_fao_evapotranspiration?.[idx] ?? 3.5,
+    sunrise: data.daily.sunrise?.[idx] ? String(data.daily.sunrise[idx]).slice(11, 16) : null,
+    sunset: data.daily.sunset?.[idx] ? String(data.daily.sunset[idx]).slice(11, 16) : null,
+    uvMax: data.daily.uv_index_max?.[idx] ?? null
+  }));
+
+  // past_days=7 puts 7 past days at indices 0..6 and today at index 7
+  const past7Days = allDaily.slice(0, Math.max(0, allDaily.length - 3));
+  const forecastDays = allDaily.slice(Math.max(0, allDaily.length - 3));
+  const past7DaysRainMm = Number(
+    past7Days.reduce((sum, d) => sum + (Number(d.precipMm) || 0), 0).toFixed(1)
+  );
+
+  // Extract next 3 hours rain probability from hourly arrays (past 7 days = 168 hours)
+  const hourlyTimes = data.hourly?.time || [];
+  const nowIsoPrefix = new Date().toISOString().slice(0, 13);
+  let nextIdx = hourlyTimes.findIndex((t) => String(t).slice(0, 13) >= nowIsoPrefix);
+  if (nextIdx < 0) nextIdx = Math.max(0, hourlyTimes.length - 4);
+  const next3hRainProbPct = Math.max(
+    0,
+    ...(data.hourly?.precipitation_probability?.slice(nextIdx, nextIdx + 3) || [0])
+  );
 
   const snapshot = {
     locationName,
@@ -119,6 +149,8 @@ export async function fetchLiveWeather({
     fetchedAt: new Date().toISOString(),
     fetchedAtMs: Date.now(),
     fromCache: false,
+    past7Days,
+    past7DaysRainMm,
     current: {
       temperatureC: data.current?.temperature_2m ?? null,
       humidityPct: data.current?.relative_humidity_2m ?? null,
@@ -126,16 +158,9 @@ export async function fetchLiveWeather({
       windKmh: data.current?.wind_speed_10m ?? null,
       weatherCode: data.current?.weather_code ?? 0,
       condition: describeWeatherCode(data.current?.weather_code ?? 0),
-      modeledSoilMoisturePct: modeledSoilMoisture
+      next3hRainProbPct
     },
-    daily: (data.daily?.time || []).map((date, idx) => ({
-      date,
-      tempMaxC: data.daily.temperature_2m_max?.[idx] ?? null,
-      tempMinC: data.daily.temperature_2m_min?.[idx] ?? null,
-      precipMm: data.daily.precipitation_sum?.[idx] ?? 0,
-      precipProbPct: data.daily.precipitation_probability_max?.[idx] ?? 0,
-      et0Mm: data.daily.et0_fao_evapotranspiration?.[idx] ?? 3.5
-    }))
+    daily: forecastDays
   };
 
   saveCachedWeather(snapshot);
@@ -143,11 +168,61 @@ export async function fetchLiveWeather({
 }
 
 /**
- * Software-only Smart Irrigation Engine using FAO-56 Reference ET0,
- * precipitation probability, and modeled surface soil moisture.
- *
- * @param {object|null} weather
- * @param {{ isOutdoor?: boolean, cropKc?: number, areaSqM?: number }} [target]
+ * Deterministic Safe-Spraying Window Check from real live measurements:
+ *  - Wind < 12 km/h (avoids spray drift)
+ *  - No current rain and next-3h rain probability < 30% (avoids wash-off)
+ *  - Temperature between 12°C and 32°C (avoids phytotoxicity / scorch)
+ */
+export function computeSafeSprayWindow(weather) {
+  if (!weather || !weather.current) {
+    return {
+      status: 'UNKNOWN',
+      badge: 'Online Weather Needed',
+      tone: 'neutral',
+      reason: 'Connect online to check live wind, rain, and temperature for safe spraying.'
+    };
+  }
+
+  const wind = Number(weather.current.windKmh ?? 0);
+  const rainNow = Number(weather.current.precipitationMm ?? 0);
+  const rain3h = Number(weather.current.next3hRainProbPct ?? weather.daily?.[0]?.precipProbPct ?? 0);
+  const temp = Number(weather.current.temperatureC ?? 25);
+
+  if (rainNow > 0 || rain3h >= 30) {
+    return {
+      status: 'HOLD_RAIN',
+      badge: 'Do Not Spray — Rain Risk',
+      tone: 'danger',
+      reason: `Active rain (${rainNow} mm) or high 3h rain chance (${rain3h}%) will wash off foliar/neem sprays.`
+    };
+  }
+  if (wind >= 12) {
+    return {
+      status: 'HOLD_WIND',
+      badge: `Hold Spray — Wind ${wind} km/h`,
+      tone: 'warning',
+      reason: `Live wind speed is ${wind} km/h (safe threshold < 12 km/h) — high risk of spray drift.`
+    };
+  }
+  if (temp >= 32) {
+    return {
+      status: 'HOLD_HEAT',
+      badge: `Hold Spray — ${temp}°C Heat`,
+      tone: 'warning',
+      reason: `Live temperature is ${temp}°C. Wait until early morning or late evening (< 32°C) to avoid leaf scorch.`
+    };
+  }
+
+  return {
+    status: 'SAFE_TO_SPRAY',
+    badge: 'Safe Spraying Window Now',
+    tone: 'success',
+    reason: `Live wind ${wind} km/h, ${temp}°C, and ${rain3h}% 3h rain chance — ideal conditions for bio-sprays or foliar nutrients.`
+  };
+}
+
+/**
+ * Smart Irrigation Check using live FAO-56 ET0, observed past-7-day rain, and forecast rain.
  */
 export function computeSmartIrrigationAdvice(weather, target = {}) {
   const { isOutdoor = true, cropKc = 1.0, areaSqM = 4 } = target;
@@ -169,9 +244,8 @@ export function computeSmartIrrigationAdvice(weather, target = {}) {
   const rainProb = Number(today.precipProbPct) || 0;
   const rainMm = Number(today.precipMm) || 0;
   const currentRain = Number(weather.current?.precipitationMm) || 0;
-  const modeledMoisture = weather.current?.modeledSoilMoisturePct;
+  const past7Rain = Number(weather.past7DaysRainMm ?? 0);
 
-  // 1 mm water over 1 m² = 1 Litre
   const standardLitres = Math.max(1, Math.round(areaSqM * etCropMm));
 
   if (isOutdoor && (currentRain >= 1 || rainMm >= 4 || rainProb >= 65)) {
@@ -182,19 +256,19 @@ export function computeSmartIrrigationAdvice(weather, target = {}) {
       etCropMm,
       estimatedWaterLitres: 0,
       waterSavedLitres: standardLitres,
-      reason: `High rainfall likelihood (${rainProb}%, ~${rainMm} mm). Skip outdoor watering today to prevent root waterlogging and save ~${standardLitres} L.`
+      reason: `Forecast rain ${rainMm} mm (${rainProb}% prob). Hold outdoor irrigation today to avoid root rot and save ~${standardLitres} L.`
     };
   }
 
-  if (isOutdoor && modeledMoisture !== null && modeledMoisture >= 36) {
+  if (isOutdoor && past7Rain >= 35) {
     return {
-      action: 'HOLD_MOIST',
-      badge: 'Soil Model: Adequate Moisture',
+      action: 'HOLD_OBSERVED_RAIN',
+      badge: `Observed 7d Rain: ${past7Rain} mm`,
       tone: 'success',
       etCropMm,
       estimatedWaterLitres: 0,
-      waterSavedLitres: Math.round(standardLitres * 0.7),
-      reason: `Modeled surface moisture is ${modeledMoisture}% (satellite/weather model estimate). Verify topsoil by hand before watering.`
+      waterSavedLitres: Math.round(standardLitres * 0.6),
+      reason: `Open-Meteo recorded ${past7Rain} mm of actual rainfall in the last 7 days. Check topsoil physically before irrigating.`
     };
   }
 
@@ -217,6 +291,6 @@ export function computeSmartIrrigationAdvice(weather, target = {}) {
     etCropMm,
     estimatedWaterLitres: standardLitres,
     waterSavedLitres: 0,
-    reason: `ET₀ is ${et0} mm/day (crop target ${etCropMm} mm). Standard morning watering window is suitable.`
+    reason: `ET₀ is ${et0} mm/day (crop target ${etCropMm} mm); ${past7Rain} mm observed rain in past 7 days.`
   };
 }

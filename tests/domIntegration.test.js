@@ -80,12 +80,18 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
     main.querySelector('[data-rec-tab="triage"]')?.click();
     expect(main.textContent).toContain('IPM First-Aid');
 
-    // Field & Community Hub (Farmer Plots, Adopt-a-Tree, Officer Reports & Advisories)
+    // Field & Community Hub (Map, Farmer Plots & Water Log, Crop Ledger & Mandi, Trees, Officer Reports)
     store.setRole('officer');
     renderCommunityView(main, { navigate });
     expect(main.textContent).toContain('Official Agricultural Officer Advisories');
+    main.querySelector('[data-comm-tab="map"]')?.click();
+    expect(main.textContent).toContain('Real Nearby Nurseries & Agri Services');
     main.querySelector('[data-comm-tab="plots"]')?.click();
     expect(main.textContent).toContain('East Drip Block A');
+    expect(main.textContent).toContain('Actual Measured Irrigation Logs');
+    main.querySelector('[data-comm-tab="ledger"]')?.click();
+    expect(main.textContent).toContain('Crop Expense & Harvest Ledger');
+    expect(main.textContent).toContain('Verified Local Mandi Rates');
     main.querySelector('[data-comm-tab="trees"]')?.click();
     expect(main.textContent).toContain('Ward 4 Park Sapling');
 
@@ -101,7 +107,7 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
 
     // Settings + JSON export bundle
     renderSettingsView(main, { navigate });
-    expect(main.textContent).toContain('Storage & Real-Time Sync Architecture');
+    expect(main.textContent).toContain('Online Real-Time Architecture');
     const bundle = await store.exportBundle();
     expect(bundle.app).toBe('PlantCare');
     expect(bundle.data.plants).toHaveLength(5);

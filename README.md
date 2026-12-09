@@ -25,12 +25,13 @@ PlantCare combines a modular ES6+ frontend with dual browser persistence (`Local
 
 ## Main Features
 
-- **3-Role Community Workspace (`Citizen` · `Farmer` · `Agricultural Officer`):** Switch roles seamlessly to manage home gardens, agricultural crop plots, public Adopt-a-Tree saplings, and official ward advisories.
-- **Zero-Hardware Real-Time Smart Irrigation (`ET₀` + Rain-Guard):** Uses Open-Meteo's keyless forecast API (`et0_fao_evapotranspiration`, rain probability, and modeled topsoil moisture) to hold outdoor/crop watering before rain and log litres of water saved.
-- **Field & Community Hub:** Farmers register crop plots and submit geo-tagged pest/stress reports; Agricultural Officers verify outbreaks in real time and broadcast official advisories; Citizens log public tree watering for civic points.
-- **Crop NPK Calculator & IPM Symptom Triage:** Area-based fertiliser calculator (acres/hectares/sq.ft adjusted by Soil Health Card N/P/K/pH ratings) plus rule-based IPM first-aid & officer escalation checklist.
-- **Installable PWA + Real-Time Sync:** Installable on Android and Windows Chrome/Edge (`manifest.webmanifest` + `sw.js`), with offline-first `LocalStorage` + `IndexedDB`, cross-tab `BroadcastChannel`, and optional free-tier **Supabase Realtime** cloud sync ([docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)).
-- **Core Plant Care Suite:** Dynamic Dashboard, My Plants CRUD with IndexedDB photos, Monthly/Weekly Care Calendar, Priority-Based Reminder Engine, Chronological Growth Diary with Before/After comparison, Rewards & Streaks, and Printable Care & Impact Insights.
+- **Online-First & Live Location Onboarding:** Prompts for user GPS (reverse-geocoded via OpenStreetMap Nominatim to Village/District/Pin Code) or city/town search on launch, with a live online/offline connection guard.
+- **3-Role Community Workspace (`Citizen` · `Farmer` · `Agricultural Officer`):** Switch roles seamlessly to manage home gardens, agricultural plots, civic Adopt-a-Tree saplings, and official ward advisories.
+- **Observed Weather & Live Safe-Spraying Window:** Uses Open-Meteo's keyless API (`past_days=7` + forecast) to display **actual observed 7-day rainfall (mm)**, **FAO-56 `ET₀`**, **Sunrise/Sunset/UV**, and a live physics check for **Safe Spraying Windows** (`wind < 12 km/h`, dry, `< 32°C`).
+- **Live Leaflet Geo-Map & Real Nearby Services:** Interactive OpenStreetMap plotting user location, Citizen Adopted Trees, Farmer Pest Reports, and real nearby **Plant Nurseries, Farm Shops & Agri Offices** queried live via OpenStreetMap Overpass + Nominatim with Google Maps Directions links.
+- **Measured Irrigation & Crop Financial Ledger:** Farmers log actual pump/drip flow rates (`L/min × min = exact Litres`) and real expenses/harvest sales (`₹` & `kg` → actual net profit and cost/kg) alongside verified local Mandi prices (plus optional `data.gov.in` Agmarknet sync).
+- **Supabase Cloud Auth, Storage & Realtime Sync:** Supports real photo uploads (`plantcare-media` bucket), email/password sign-in, and Postgres Realtime sync across Citizen, Farmer, and Officer devices ([docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)).
+- **Core Plant Care Suite:** Dynamic Dashboard, My Plants CRUD with IndexedDB photos, Monthly/Weekly Care Calendar, Priority-Based Reminder Engine, Chronological Growth Diary with Before/After comparison, Rule-Based Care & Crop NPK/IPM Guide, Rewards & Streaks, and Printable Impact Insights.
 
 ## Technology Stack
 
@@ -148,16 +149,21 @@ See [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) for detailed instru
 
 All screenshots below were captured from the live production bundle (`vite preview`) running in headless Chrome.
 
-### 1. Dashboard & Weekly Progress
+### 1. Live Location Onboarding & Online Dashboard
+![PlantCare Location Onboarding](docs/screenshots/location-onboarding.png)
 ![PlantCare Dashboard](docs/screenshots/dashboard.png)
 
 ### 2. My Plants Inventory
 ![PlantCare My Plants](docs/screenshots/plants.png)
 
-### 3. Farmer Plots & Zero-Hardware Smart Irrigation (`ET₀`)
-![PlantCare Farmer Plots](docs/screenshots/community-plots.png)
+### 3. Live Geo-Map & Real Nearby Nurseries / Agri Services
+![PlantCare Live Geo-Map](docs/screenshots/community-map.png)
 
-### 4. Agricultural Officer Verification Queue & Advisories
+### 4. Farmer Plots, Measured Water Log, Crop Ledger & Mandi Rates
+![PlantCare Farmer Plots](docs/screenshots/community-plots.png)
+![PlantCare Crop Ledger & Mandi](docs/screenshots/community-ledger.png)
+
+### 5. Agricultural Officer Verification Queue & Advisories
 ![PlantCare Officer Hub](docs/screenshots/community-officer.png)
 
 ### 5. Care Calendar & Daily Schedule

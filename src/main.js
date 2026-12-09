@@ -1,15 +1,17 @@
 /**
- * PlantCare 2.0 Application Entry Point, Router, PWA Installer & Real-Time Sync
+ * PlantCare Online Application Entry Point, Router, Location Onboarding & Real-Time Sync
  */
 
+import 'leaflet/dist/leaflet.css';
 import './styles/main.css';
 import './styles/components.css';
 import './styles/responsive.css';
 
-import { renderCommunityView } from './modules/community.js';
+import { destroyCommunityMap, renderCommunityView } from './modules/community.js';
 import { destroyDashboardCharts, renderDashboard } from './modules/dashboard.js';
 import { renderGrowthDiaryView } from './modules/growth.js';
 import { destroyInsightsCharts, renderInsightsView } from './modules/insights.js';
+import { openLocationSetupModal } from './modules/locationModal.js';
 import { openPlantFormModal, openTaskFormModal } from './modules/modals.js';
 import { renderPlantsView } from './modules/plants.js';
 import { renderRecommendationsView } from './modules/recommendations.js';
@@ -108,18 +110,29 @@ function syncChrome() {
   }
 
   const syncTitle = document.getElementById('sidebar-sync-title');
+  const syncDot = document.getElementById('sidebar-sync-dot');
   if (syncTitle) {
-    syncTitle.textContent = isCloudConfigured() ? 'Supabase Live Sync' : 'Offline-First Sync';
+    if (!store.isOnline) {
+      syncTitle.textContent = 'Offline — Reconnect';
+    } else if (isCloudConfigured()) {
+      syncTitle.textContent = 'Online · Supabase Live';
+    } else {
+      syncTitle.textContent = 'Online · Open APIs';
+    }
+  }
+  if (syncDot) {
+    syncDot.style.background = store.isOnline ? 'var(--sage-dark)' : 'var(--danger)';
   }
 
   const demoStatus = document.getElementById('sidebar-demo-status');
   if (demoStatus) {
-    demoStatus.textContent = state.meta?.demoLoaded ? 'Demo dataset active' : 'Private to this device';
+    const locLabel = state.settings?.weatherLocation?.district || state.settings?.weatherLocation?.name;
+    demoStatus.textContent = locLabel ? locLabel.slice(0, 26) : 'Location pending';
   }
 
-  const installBtn = document.getElementById('topbar-install-btn');
-  if (installBtn) {
-    installBtn.hidden = !store.deferredInstallPrompt;
+  const offlineBanner = document.getElementById('offline-guard-banner');
+  if (offlineBanner) {
+    offlineBanner.hidden = store.isOnline;
   }
 }
 
@@ -129,6 +142,7 @@ function renderCurrentView() {
 
   destroyDashboardCharts();
   destroyInsightsCharts();
+  destroyCommunityMap();
   syncChrome();
 
   const ctx = { navigate };
@@ -167,28 +181,19 @@ function renderCurrentView() {
   }
 }
 
-function registerServiceWorkerAndInstallPrompt() {
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    store.deferredInstallPrompt = e;
-    syncChrome();
-  });
-
-  window.addEventListener('appinstalled', () => {
-    store.deferredInstallPrompt = null;
-    syncChrome();
-    showToast('PlantCare app installed successfully!', 'success');
-  });
-
-  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Ignore SW registration failure on unsupported origins
+function clearLegacyOfflineWorkers() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      for (const reg of regs) {
+        reg.unregister();
+      }
     });
   }
 }
 
 function initApp() {
   mountIcons(document);
+  clearLegacyOfflineWorkers();
 
   if (store.recoveredFromCorruption) {
     showToast('Corrupted local storage data was safely reset to a clean state.', 'error');
@@ -220,14 +225,7 @@ function initApp() {
   document.getElementById('sidebar-close-btn')?.addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
 
-  document.getElementById('topbar-install-btn')?.addEventListener('click', async () => {
-    if (!store.deferredInstallPrompt) return;
-    store.deferredInstallPrompt.prompt();
-    await store.deferredInstallPrompt.userChoice;
-    store.deferredInstallPrompt = null;
-    syncChrome();
-  });
-
+  document.getElementById('topbar-location-btn')?.addEventListener('click', () => openLocationSetupModal());
   document.getElementById('topbar-add-plant-btn')?.addEventListener('click', () => openPlantFormModal());
   document.getElementById('topbar-schedule-btn')?.addEventListener('click', () => openTaskFormModal());
   document.getElementById('topbar-reminder-btn')?.addEventListener('click', () => navigate('reminders'));
@@ -236,6 +234,16 @@ function initApp() {
   document.getElementById('modal-backdrop')?.addEventListener('click', closeModal);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
+  });
+
+  window.addEventListener('online', () => {
+    store.setOnlineStatus(true);
+    store.refreshWeather(true);
+    showToast('Back online — syncing live weather & map data.', 'success');
+  });
+  window.addEventListener('offline', () => {
+    store.setOnlineStatus(false);
+    showToast('Internet connection lost. PlantCare requires online connectivity.', 'error');
   });
 
   window.addEventListener('hashchange', () => {
@@ -250,11 +258,14 @@ function initApp() {
     renderCurrentView();
   });
 
-  registerServiceWorkerAndInstallPrompt();
   store.initRealtimeSync();
   renderCurrentView();
   store.refreshWeather(false);
   store.triggerStartupNotificationCheck();
+
+  if (store.needsLocationSetup()) {
+    openLocationSetupModal({ required: true });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
