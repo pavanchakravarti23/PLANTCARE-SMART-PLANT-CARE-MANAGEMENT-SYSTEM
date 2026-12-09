@@ -2,7 +2,18 @@
 
 **Tagline:** *Grow Better, Care Smarter.*
 
-PlantCare is a modern, responsive, browser-based Plant Care Management System designed for home gardeners and indoor plant enthusiasts. It enables users to organise their plant collection, build recurring care schedules, prioritise reminders, maintain a photographic growth diary, consult rule-based botanical care guidance, and track care consistency through streaks and rewards — without requiring IoT hardware or cloud accounts.
+- **Live Public Web App:** https://varti-a1acc.web.app/
+- **Sitemap & Robots (Search Indexing Ready):** `https://varti-a1acc.web.app/sitemap.xml` · `https://varti-a1acc.web.app/robots.txt`
+
+### Quick Access via QR Code
+
+Scan to launch **PlantCare** directly on mobile or laptop:
+
+<img src="docs/plantcare-qr-code.png" alt="PlantCare Live App QR Code" width="200" />
+
+![PlantCare Share & QR Modal](docs/screenshots/share-qr.png)
+
+PlantCare is a modern, responsive, browser-based Plant Care Management System designed for home gardeners, farmers, and agricultural officers. It enables users to organise plants and crop plots, receive live Open-Meteo safe-spraying & irrigation guidance, plot 5 km verified pest outbreak zones, dictate field notes across 16 Indian languages with live bracketed English translations, track plant growth through photo diaries, and monitor community saplings without requiring IoT hardware.
 
 ---
 

@@ -14,6 +14,7 @@ import { renderSettingsView } from '../src/modules/settings.js';
 import { store } from '../src/services/store.js';
 import { createAmbientParticle, drawParticleShape, initBotanicalParticles } from '../src/utils/botanicalParticles.js';
 import { translateElementTree } from '../src/utils/i18n.js';
+import { generateQrDataUrl, getActiveShareUrl } from '../src/utils/qr.js';
 
 function loadAppShellDom() {
   const htmlPath = path.resolve(process.cwd(), 'index.html');
@@ -268,5 +269,12 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
     ctrl.setEnabled(false);
     expect(ctrl.getStats().enabled).toBe(false);
     ctrl.destroy();
+  });
+
+  it('generates real scannable QR data URLs for public deployment links', async () => {
+    expect(getActiveShareUrl()).toContain('https://');
+    const dataUrl = await generateQrDataUrl('https://varti-a1acc.web.app', 240);
+    expect(dataUrl.startsWith('data:image/png;base64,')).toBe(true);
+    expect(dataUrl.length).toBeGreaterThan(200);
   });
 });

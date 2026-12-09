@@ -6,12 +6,45 @@
     <meta name="theme-color" content="#244C3A" />
     <meta
       name="description"
-      content="PlantCare – Real-Time Plant, Plot & Community Care Platform for Citizens, Farmers, and Agricultural Officers."
+      content="PlantCare – Grow Better, Care Smarter. Real-Time Online Plant, Plot & Community Agri-Care Platform for Citizens, Farmers, and Agricultural Officers."
+    />
+    <meta
+      name="keywords"
+      content="PlantCare, smart plant care, agriculture hub, farmer companion, plant care scheduler, growth diary, outbreak alert, safe spraying, crop rotation"
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://varti-a1acc.web.app/" />
+    <meta property="og:title" content="PlantCare — Grow Better, Care Smarter" />
+    <meta
+      property="og:description"
+      content="Online smart plant care, live weather safe-spraying checks, 5 km pest outbreak radar, crop rotation advisor, and civic Adopt-a-Tree platform."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://varti-a1acc.web.app/" />
+    <meta property="og:image" content="https://varti-a1acc.web.app/icons/icon-512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PlantCare — Grow Better, Care Smarter" />
+    <meta
+      name="twitter:description"
+      content="Real-Time Online Plant, Plot & Community Agri-Care Platform for Citizens, Farmers, and Agricultural Officers."
     />
     <title>PlantCare — Grow Better, Care Smarter</title>
     <link rel="icon" type="image/svg+xml" href="./icons/plantcare-logo.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "PlantCare — Smart Plant Care Management System",
+        "alternateName": "PlantCare",
+        "url": "https://varti-a1acc.web.app/",
+        "description": "Online real-time plant care, farmer field telemetry, 5 km outbreak radar, multilingual Indian voice reporting, and community gardening platform.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web",
+        "inLanguage": ["en", "hi", "kn"]
+      }
+    </script>
   </head>
   <body>
     <div id="app" class="app-shell">
@@ -125,6 +158,16 @@
           </div>
 
           <div class="topbar-actions">
+            <button
+              id="topbar-qr-btn"
+              class="btn btn-ghost btn-sm"
+              type="button"
+              title="Share live app & QR Code"
+              aria-label="Share live app and QR code"
+            >
+              <span data-icon="qr-code"></span>
+              <span class="desktop-label">Share QR</span>
+            </button>
             <button
               id="topbar-location-btn"
               class="btn btn-secondary btn-sm"

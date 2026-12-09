@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://varti-a1acc.web.app/sitemap.xml
