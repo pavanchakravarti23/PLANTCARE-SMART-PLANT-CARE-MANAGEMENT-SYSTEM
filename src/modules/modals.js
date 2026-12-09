@@ -17,7 +17,8 @@ import {
   optimizeImageForStorage,
   validateImageFile
 } from '../utils/helpers.js';
-import { closeModal, openModal, showToast } from '../utils/ui.js';
+import { renderSpeechLangOptionsHtml, startVoiceDictation, t } from '../utils/i18n.js';
+import { closeModal, iconSpan, mountIcons, openModal, showToast } from '../utils/ui.js';
 
 function optionsHtml(items, selected) {
   return items
@@ -48,7 +49,7 @@ export function openPlantFormModal(plantId = null, onSaved = null) {
     fertilisingInterval: 30,
     notes: '',
     imageId: null,
-    fallbackImage: './images/default-plant.svg'
+    fallbackImage: './images/default-plant.jpg'
   };
 
   openModal(
@@ -103,7 +104,7 @@ export function openPlantFormModal(plantId = null, onSaved = null) {
             <label class="form-label" for="plant-photo">Plant Photograph (JPG, PNG, WEBP up to 5 MB)</label>
             <input class="form-control" id="plant-photo" type="file" accept="image/jpeg,image/png,image/webp" />
             <div class="image-preview-box" id="plant-photo-preview-wrap">
-              <img id="plant-photo-preview" src="${escapeHtml(initial.fallbackImage || './images/default-plant.svg')}"
+              <img id="plant-photo-preview" src="${escapeHtml(initial.fallbackImage || './images/default-plant.jpg')}"
                 alt="Plant preview" />
             </div>
             <span class="form-hint">Stored locally in browser IndexedDB for fast offline access.</span>
@@ -520,9 +521,19 @@ export function openGrowthEntryModal(presetPlantId = null, onSaved = null) {
             <span class="form-hint">Photos are saved in browser IndexedDB for chronological visual comparison.</span>
           </div>
           <div class="form-group full-width">
-            <label class="form-label" for="growth-desc">Growth Observations *</label>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <label class="form-label" for="growth-desc" style="margin:0;">Growth Observations *</label>
+              <div class="voice-controls-row">
+                <select class="form-control voice-lang-select" id="growth-voice-lang" aria-label="Voice dictation language">
+                  ${renderSpeechLangOptionsHtml(store.getState().settings?.language || 'en')}
+                </select>
+                <button class="btn btn-secondary btn-sm voice-btn" type="button" id="growth-voice-btn">
+                  ${iconSpan('mic')} ${escapeHtml(t('btn_speak', store.getState().settings?.language || 'en'))}
+                </button>
+              </div>
+            </div>
             <textarea class="form-control" id="growth-desc" name="description" required maxlength="1500"
-              placeholder="Note new shoots, leaves, flowering buds, height changes, or repotting notes..."></textarea>
+              placeholder="Speak in any Indian language or type observations (auto-translates to English in brackets below)..."></textarea>
           </div>
         </div>
         <p class="form-error" id="growth-error" hidden></p>
@@ -541,6 +552,40 @@ export function openGrowthEntryModal(presetPlantId = null, onSaved = null) {
       let selectedFile = null;
 
       bodyEl.querySelector('#growth-cancel')?.addEventListener('click', closeModal);
+      const voiceBtn = bodyEl.querySelector('#growth-voice-btn');
+      const voiceLangEl = bodyEl.querySelector('#growth-voice-lang');
+      const descEl = bodyEl.querySelector('#growth-desc');
+      let activeVoiceSession = null;
+      voiceBtn?.addEventListener('click', () => {
+        if (activeVoiceSession) {
+          activeVoiceSession.stop();
+          activeVoiceSession = null;
+          return;
+        }
+        const appLang = store.getState().settings?.language || 'en';
+        const selectedSpeechLang = voiceLangEl?.value || appLang;
+        activeVoiceSession = startVoiceDictation(descEl, selectedSpeechLang, {
+          onStart: () => {
+            voiceBtn.classList.add('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} Stop Speaking`;
+            mountIcons(voiceBtn);
+            showToast('Listening in real time... tap again to stop.', 'info');
+          },
+          onEnd: () => {
+            activeVoiceSession = null;
+            voiceBtn.classList.remove('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} ${escapeHtml(t('btn_speak', appLang))}`;
+            mountIcons(voiceBtn);
+          },
+          onError: (msg) => {
+            activeVoiceSession = null;
+            voiceBtn.classList.remove('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} ${escapeHtml(t('btn_speak', appLang))}`;
+            mountIcons(voiceBtn);
+            showToast(msg, 'error');
+          }
+        });
+      });
 
       fileInput?.addEventListener('change', () => {
         const file = fileInput.files?.[0];

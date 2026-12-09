@@ -13,6 +13,7 @@ import {
   getTodayLocal
 } from '../utils/dateUtils.js';
 import { escapeHtml, getGreeting } from '../utils/helpers.js';
+import { t } from '../utils/i18n.js';
 import { iconSpan, mountIcons, showToast, statusBadgeHtml } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
 import { openPlantFormModal, openTaskFormModal } from './modals.js';
@@ -58,61 +59,96 @@ function renderWeatherStripHtml(state) {
   }
 
   const today = weather.daily?.[0] || {};
-  return `
-    <section class="weather-strip" aria-label="Live Weather & Safe Spray Telemetry">
-      <div style="display:flex; flex-direction:column; gap:5px; max-width:540px;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <strong>${iconSpan('map-pin')} ${escapeHtml(weather.locationName)}</strong>
-          <span class="badge ${
-            advice.tone === 'success'
-              ? 'badge-completed'
-              : advice.tone === 'warning'
-                ? 'badge-due-today'
-                : 'badge-upcoming'
-          }">${escapeHtml(advice.badge)}</span>
-          <span class="badge ${
-            spray.tone === 'success'
-              ? 'badge-completed'
-              : spray.tone === 'danger'
-                ? 'badge-overdue'
-                : 'badge-due-today'
-          }">${escapeHtml(spray.badge)}</span>
+  const lang = state.settings?.language || 'en';
+  const spraySlots = Array.isArray(weather.hourlySprayTimeline) ? weather.hourlySprayTimeline.slice(0, 12) : [];
+  const safeHoursCount = spraySlots.filter((s) => s.status === 'SAFE').length;
+  const sprayTimelineHtml = spraySlots.length
+    ? `
+      <div class="spray-strip-wrap">
+        <div class="spray-strip-header">
+          <span class="muted-text" style="font-size:0.78rem; font-weight:700;">
+            ${iconSpan('wind')} ${escapeHtml(t('dash_spray_24h', lang))} (Next 12h · ${safeHoursCount} safe hrs)
+          </span>
+          <span class="muted-text" style="font-size:0.74rem;">Green = Safe (&lt;15 km/h wind, &lt;34°C, &lt;40% rain)</span>
         </div>
-        <div class="muted-text" style="font-size:0.82rem;">${escapeHtml(spray.reason)}</div>
+        <div class="spray-strip-grid" role="list" aria-label="Hourly safe spraying suitability">
+          ${spraySlots
+            .map(
+              (slot) => `
+              <div
+                class="spray-slot is-${escapeHtml(slot.tone)}"
+                role="listitem"
+                title="${escapeHtml(slot.timeLabel)}: ${escapeHtml(slot.shortLabel)} · ${slot.tempC}°C · Wind ${slot.windKmh} km/h · Rain ${slot.rainProbPct}%"
+              >
+                <span class="spray-slot-time">${escapeHtml(slot.timeLabel)}</span>
+                <span class="spray-slot-state">${escapeHtml(slot.shortLabel)}</span>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
       </div>
+    `
+    : '';
 
-      <div class="weather-metrics">
-        <div class="weather-stat">
-          <span class="weather-stat-label">Live Temp / Wind</span>
-          <span class="weather-stat-value">${weather.current?.temperatureC ?? '—'}°C · ${
-            weather.current?.windKmh ?? '—'
-          } km/h</span>
+  return `
+    <section class="weather-strip" aria-label="Live Weather & Safe Spray Telemetry" style="flex-direction:column; align-items:stretch;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; width:100%;">
+        <div style="display:flex; flex-direction:column; gap:5px; max-width:540px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong>${iconSpan('map-pin')} ${escapeHtml(weather.locationName)}</strong>
+            <span class="badge ${
+              advice.tone === 'success'
+                ? 'badge-completed'
+                : advice.tone === 'warning'
+                  ? 'badge-due-today'
+                  : 'badge-upcoming'
+            }">${escapeHtml(advice.badge)}</span>
+            <span class="badge ${
+              spray.tone === 'success'
+                ? 'badge-completed'
+                : spray.tone === 'danger'
+                  ? 'badge-overdue'
+                  : 'badge-due-today'
+            }">${escapeHtml(spray.badge)}</span>
+          </div>
+          <div class="muted-text" style="font-size:0.82rem;">${escapeHtml(spray.reason)}</div>
         </div>
-        <div class="weather-stat">
-          <span class="weather-stat-label">Observed 7d Rain</span>
-          <span class="weather-stat-value">${weather.past7DaysRainMm ?? 0} mm</span>
-        </div>
-        <div class="weather-stat">
-          <span class="weather-stat-label">Today ET₀ / UV</span>
-          <span class="weather-stat-value">${today.et0Mm ?? '—'} mm · UV ${today.uvMax ?? '—'}</span>
-        </div>
-        <div class="weather-stat">
-          <span class="weather-stat-label">Sun (Rise / Set)</span>
-          <span class="weather-stat-value">${escapeHtml(today.sunrise || '—')} / ${escapeHtml(
-            today.sunset || '—'
-          )}</span>
-        </div>
-        <div style="display:flex; gap:6px;">
-          <button class="btn btn-secondary btn-sm" type="button" id="dash-change-location">
-            ${iconSpan('map-pin')} Location
-          </button>
-          <button class="icon-btn" type="button" id="dash-refresh-weather" title="Refresh live Open-Meteo weather" ${
-            loading ? 'disabled' : ''
-          }>
-            ${iconSpan('refresh-cw')}
-          </button>
+
+        <div class="weather-metrics">
+          <div class="weather-stat">
+            <span class="weather-stat-label">Live Temp / Wind</span>
+            <span class="weather-stat-value">${weather.current?.temperatureC ?? '—'}°C · ${
+              weather.current?.windKmh ?? '—'
+            } km/h</span>
+          </div>
+          <div class="weather-stat">
+            <span class="weather-stat-label">Observed 7d Rain</span>
+            <span class="weather-stat-value">${weather.past7DaysRainMm ?? 0} mm</span>
+          </div>
+          <div class="weather-stat">
+            <span class="weather-stat-label">Today ET₀ / UV</span>
+            <span class="weather-stat-value">${today.et0Mm ?? '—'} mm · UV ${today.uvMax ?? '—'}</span>
+          </div>
+          <div class="weather-stat">
+            <span class="weather-stat-label">Sun (Rise / Set)</span>
+            <span class="weather-stat-value">${escapeHtml(today.sunrise || '—')} / ${escapeHtml(
+              today.sunset || '—'
+            )}</span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-secondary btn-sm" type="button" id="dash-change-location">
+              ${iconSpan('map-pin')} Location
+            </button>
+            <button class="icon-btn" type="button" id="dash-refresh-weather" title="Refresh live Open-Meteo weather" ${
+              loading ? 'disabled' : ''
+            }>
+              ${iconSpan('refresh-cw')}
+            </button>
+          </div>
         </div>
       </div>
+      ${sprayTimelineHtml}
     </section>
   `;
 }
@@ -125,8 +161,10 @@ export function renderDashboard(container, { navigate }) {
   const metrics = store.getMetrics(todayStr);
   const { settings } = state;
   const role = settings.role || 'citizen';
+  const lang = settings.language || 'en';
 
   const latestAlert = (state.officerAdvisories || [])[0] || null;
+  const nearbyOutbreaks = store.getNearbyVerifiedOutbreaks(5);
   const weatherHtml = renderWeatherStripHtml(state);
 
   if (state.plants.length === 0 && (state.fieldPlots || []).length === 0) {
@@ -206,6 +244,27 @@ export function renderDashboard(container, { navigate }) {
 
   container.innerHTML = `
     ${weatherHtml}
+
+    ${
+      nearbyOutbreaks.length > 0
+        ? `
+          <div class="notice-banner is-danger" id="dash-outbreak-alert" style="margin-bottom:14px; justify-content:space-between; flex-wrap:wrap;">
+            <div style="display:flex; gap:10px; align-items:flex-start;">
+              ${iconSpan('alert-triangle')}
+              <div>
+                <strong>${escapeHtml(t('outbreak_alert_title', lang))}: ${escapeHtml(nearbyOutbreaks[0].cropOrPlant)} in ${escapeHtml(nearbyOutbreaks[0].locationWard)} (${nearbyOutbreaks[0].distanceKm} km away)</strong>
+                <div class="muted-text">
+                  Verified outbreak on <strong>${escapeHtml(nearbyOutbreaks[0].cropOrPlant)}</strong> · ${escapeHtml(
+                    nearbyOutbreaks[0].bioControlAdvice || nearbyOutbreaks[0].officerNotes || 'Inspect adjacent crops within 5 km quarantine radius.'
+                  )}
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-secondary btn-sm" type="button" id="dash-open-outbreak-map">Inspect 5 km Ring</button>
+          </div>
+        `
+        : ''
+    }
 
     ${
       latestAlert
@@ -291,7 +350,7 @@ export function renderDashboard(container, { navigate }) {
           : `
             <div class="kpi-card">
               <div>
-                <span class="kpi-label">Total Plants</span>
+                <span class="kpi-label">${escapeHtml(t('kpi_total_plants', lang))}</span>
                 <div class="kpi-value">${metrics.totalPlants}</div>
                 <div class="kpi-meta">${
                   role === 'farmer'
@@ -304,7 +363,7 @@ export function renderDashboard(container, { navigate }) {
 
             <div class="kpi-card">
               <div>
-                <span class="kpi-label">Tasks Due Today</span>
+                <span class="kpi-label">${escapeHtml(t('kpi_due_today', lang))}</span>
                 <div class="kpi-value">${metrics.dueTodayCount}</div>
                 <div class="kpi-meta">Medium priority queue</div>
               </div>
@@ -313,7 +372,7 @@ export function renderDashboard(container, { navigate }) {
 
             <div class="kpi-card">
               <div>
-                <span class="kpi-label">Overdue Tasks</span>
+                <span class="kpi-label">${escapeHtml(t('kpi_overdue', lang))}</span>
                 <div class="kpi-value">${metrics.overdueCount}</div>
                 <div class="kpi-meta">${metrics.overdueCount > 0 ? 'High priority attention' : 'Zero overdue'}</div>
               </div>
@@ -322,7 +381,7 @@ export function renderDashboard(container, { navigate }) {
 
             <div class="kpi-card">
               <div>
-                <span class="kpi-label">Completed Tasks</span>
+                <span class="kpi-label">${escapeHtml(t('kpi_completed', lang))}</span>
                 <div class="kpi-value">${metrics.completedCount}</div>
                 <div class="kpi-meta">${metrics.rewardsSummary.totalPoints} reward points</div>
               </div>
@@ -336,7 +395,7 @@ export function renderDashboard(container, { navigate }) {
       <div class="card">
         <div class="section-header">
           <div>
-            <h3 class="section-title">Weekly Care Progress</h3>
+            <h3 class="section-title">${escapeHtml(t('dash_weekly_progress', lang))}</h3>
             <p class="muted-text" style="margin:2px 0 0;">
               ${metrics.weeklyCompleted} completed vs ${metrics.weeklyDue} scheduled in the last 7 days (${metrics.weeklyCompletionRate}%)
             </p>
@@ -353,7 +412,7 @@ export function renderDashboard(container, { navigate }) {
 
       <div class="card">
         <div class="section-header">
-          <h3 class="section-title">Upcoming Care Activities</h3>
+          <h3 class="section-title">${escapeHtml(t('dash_upcoming', lang))}</h3>
           <button class="btn btn-ghost btn-sm" type="button" id="dash-view-reminders">
             View all
           </button>
@@ -445,6 +504,7 @@ export function renderDashboard(container, { navigate }) {
   container.querySelector('#dash-view-reminders')?.addEventListener('click', () => navigate('reminders'));
   container.querySelector('#dash-view-insights')?.addEventListener('click', () => navigate('insights'));
   container.querySelector('#dash-open-community')?.addEventListener('click', () => navigate('community'));
+  container.querySelector('#dash-open-outbreak-map')?.addEventListener('click', () => navigate('community'));
   container.querySelector('#dash-refresh-weather')?.addEventListener('click', () => store.refreshWeather(true));
   container.querySelector('#dash-change-location')?.addEventListener('click', () => openLocationSetupModal());
 

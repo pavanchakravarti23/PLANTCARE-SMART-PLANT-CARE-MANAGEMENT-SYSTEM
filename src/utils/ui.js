@@ -38,6 +38,7 @@ import {
   Map,
   MapPin,
   Menu,
+  Mic,
   Pause,
   Pencil,
   Play,
@@ -71,6 +72,7 @@ import {
 } from 'lucide';
 import { store } from '../services/store.js';
 import { escapeHtml } from './helpers.js';
+import { translateElementTree } from './i18n.js';
 
 const APP_ICONS = {
   AlarmClock,
@@ -107,6 +109,7 @@ const APP_ICONS = {
   Map,
   MapPin,
   Menu,
+  Mic,
   Pause,
   Pencil,
   Play,
@@ -209,12 +212,14 @@ export function openModal(title, bodyHtml, onMount = null) {
   bodyEl.innerHTML = bodyHtml;
   root.hidden = false;
   mountIcons(root);
+  translateElementTree(root, store.getState().settings?.language || 'en');
 
   if (typeof onMount === 'function') {
     const cleanup = onMount(bodyEl);
     if (typeof cleanup === 'function') {
       activeModalCleanup = cleanup;
     }
+    translateElementTree(root, store.getState().settings?.language || 'en');
   }
 }
 
@@ -286,7 +291,7 @@ export async function hydrateAsyncImages(root) {
   await Promise.all(
     imgs.map(async (img) => {
       const imageId = img.getAttribute('data-image-id');
-      const fallback = img.getAttribute('data-fallback') || './images/default-plant.svg';
+      const fallback = img.getAttribute('data-fallback') || './images/default-plant.jpg';
       if (!imageId) return;
       const src = await store.resolveImageSrc(imageId, fallback);
       if (src) img.src = src;

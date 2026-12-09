@@ -161,9 +161,9 @@ export function renderGrowthDiaryView(container) {
                   ({ label, entry }) => `
                   <div class="compare-card">
                     <img
-                      src="${escapeHtml(entry.fallbackImage || './images/default-plant.svg')}"
+                      src="${escapeHtml(entry.fallbackImage || './images/default-plant.jpg')}"
                       ${entry.imageId ? `data-image-id="${escapeHtml(entry.imageId)}"` : ''}
-                      data-fallback="${escapeHtml(entry.fallbackImage || './images/default-plant.svg')}"
+                      data-fallback="${escapeHtml(entry.fallbackImage || './images/default-plant.jpg')}"
                       alt="${escapeHtml(label)} photo"
                     />
                     <div class="compare-card-body">
@@ -208,9 +208,9 @@ export function renderGrowthDiaryView(container) {
                     <article class="timeline-item">
                       <img
                         class="timeline-thumb"
-                        src="${escapeHtml(entry.fallbackImage || './images/default-plant.svg')}"
+                        src="${escapeHtml(entry.fallbackImage || './images/default-plant.jpg')}"
                         ${entry.imageId ? `data-image-id="${escapeHtml(entry.imageId)}"` : ''}
-                        data-fallback="${escapeHtml(entry.fallbackImage || './images/default-plant.svg')}"
+                        data-fallback="${escapeHtml(entry.fallbackImage || './images/default-plant.jpg')}"
                         alt="${escapeHtml(plant?.name || 'Plant')} growth entry"
                       />
                       <div>

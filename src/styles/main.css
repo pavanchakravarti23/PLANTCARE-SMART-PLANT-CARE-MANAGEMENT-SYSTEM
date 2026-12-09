@@ -53,6 +53,21 @@ body.theme-soft-sage {
   display: none !important;
 }
 
+.botanical-particles-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .botanical-particles-canvas {
+    display: none;
+  }
+}
+
 html,
 body {
   margin: 0;

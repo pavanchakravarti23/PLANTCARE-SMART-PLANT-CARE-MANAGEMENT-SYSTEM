@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { calculateNpkDosage, evaluateSymptomTriage } from '../src/data/agriKnowledgeBase.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  calculateNpkDosage,
+  evaluateSymptomTriage,
+  recommendNextRotationCrop
+} from '../src/data/agriKnowledgeBase.js';
 import {
   addAdoptedTreeInState,
   addCommunityReportInState,
@@ -8,14 +12,30 @@ import {
   addIrrigationLogInState,
   addMandiPriceInState,
   addOfficerAdvisoryInState,
+  checkOutbreakProximity,
   computeCropFinancials,
+  computeTreeSurvivalStats,
+  logTreeSurvivalCheckInInState,
   logTreeWateringInState,
   recordWaterSavedInState,
   updateCommunityReportStatusInState
 } from '../src/services/engine.js';
-import { haversineKm } from '../src/services/nearbyServices.js';
-import { createEmptyState, validateAndNormalizeState } from '../src/services/storage.js';
-import { computeSafeSprayWindow, computeSmartIrrigationAdvice } from '../src/services/weather.js';
+import { fetchInMapDirections, haversineKm } from '../src/services/nearbyServices.js';
+import { createDemoState, createEmptyState, validateAndNormalizeState } from '../src/services/storage.js';
+import {
+  computeHourlySprayTimeline,
+  computeSafeSprayWindow,
+  computeSmartIrrigationAdvice,
+  searchWeatherLocation
+} from '../src/services/weather.js';
+import {
+  INDIAN_SPEECH_LANGUAGES,
+  SUPPORTED_LANGUAGES,
+  startVoiceDictation,
+  t,
+  translateIndianTextToEnglish,
+  translatePhrase
+} from '../src/utils/i18n.js';
 
 describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financials, Haversine & 3-Role Workflows', () => {
   it('computes Rain-Guard hold and observed 7-day rain hold accurately', () => {
@@ -194,5 +214,227 @@ describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financia
     expect(res.data.irrigationLogs).toEqual([]);
     expect(res.data.cropLedger).toEqual([]);
     expect(res.data.mandiPrices).toEqual([]);
+  });
+
+  it('computes 24h hourly spray timeline, 5km outbreak proximity, crop rotation & 90-day tree survival audit', () => {
+    // 1. Hourly Safe-Spraying Timeline
+    const timeline = computeHourlySprayTimeline([
+      { timeIso: '2026-12-09T07:00', tempC: 24, windKmh: 6, rainProbPct: 5 },
+      { timeIso: '2026-12-09T11:00', tempC: 28, windKmh: 19, rainProbPct: 10 },
+      { timeIso: '2026-12-09T14:00', tempC: 36, windKmh: 7, rainProbPct: 0 },
+      { timeIso: '2026-12-09T18:00', tempC: 25, windKmh: 8, rainProbPct: 70 }
+    ]);
+    expect(timeline.map((s) => s.status)).toEqual(['SAFE', 'HOLD_WIND', 'HOLD_HEAT', 'HOLD_RAIN']);
+
+    // 2. Crop Rotation & Soil Recovery Advisor
+    const badRot = recommendNextRotationCrop('tomato', 'potato');
+    expect(badRot.sameFamilyWarning).toContain('Solanaceae');
+    expect(badRot.hasRiskFlag).toBe(true);
+    expect(badRot.recommendedNext).toContain('Chickpea (Chana)');
+
+    const goodRot = recommendNextRotationCrop('wheat', 'chickpea');
+    expect(goodRot.hasRiskFlag).toBe(false);
+
+    // 3. 5 km Outbreak Proximity Alert & Bio-Control Advice
+    let state = createEmptyState();
+    const nearRep = addCommunityReportInState(state, {
+      cropOrPlant: 'Tomato',
+      locationWard: 'Ward 2',
+      latitude: 12.985,
+      longitude: 77.6,
+      severity: 'high',
+      description: 'Early blight spots'
+    });
+    const farRep = addCommunityReportInState(nearRep.state, {
+      cropOrPlant: 'Wheat',
+      locationWard: 'Ward 99',
+      latitude: 13.15,
+      longitude: 77.75,
+      severity: 'medium',
+      description: 'Rust spots'
+    });
+    state = updateCommunityReportStatusInState(
+      farRep.state,
+      nearRep.report.id,
+      'verified',
+      'Confirmed Early Blight',
+      'Spray copper oxychloride or neem emulsion below 15 km/h wind.'
+    ).state;
+    state = updateCommunityReportStatusInState(state, farRep.report.id, 'verified', 'Confirmed').state;
+
+    const alerts5km = checkOutbreakProximity(state, 12.9716, 77.5946, 5);
+    expect(alerts5km).toHaveLength(1);
+    expect(alerts5km[0].id).toBe(nearRep.report.id);
+    expect(alerts5km[0].bioControlAdvice).toContain('neem');
+
+    // 4. 90-Day Adopt-a-Tree Survival Audit & Civic Stats
+    const planted = addAdoptedTreeInState(state, {
+      species: 'Pongamia',
+      nickname: 'Lakefront Pongamia',
+      plantedDate: '2026-09-01',
+      latitude: 12.972,
+      longitude: 77.595
+    });
+    const audit1 = logTreeSurvivalCheckInInState(planted.state, planted.tree.id, {
+      dateStr: '2026-12-09',
+      healthStatus: 'Thriving',
+      note: '110cm tall with dense canopy',
+      distanceMeters: 25
+    });
+    expect(audit1.milestone).toBe('90-Day Verified');
+    expect(audit1.pointsAwarded).toBe(15);
+
+    const auditDup = logTreeSurvivalCheckInInState(audit1.state, planted.tree.id, {
+      dateStr: '2026-12-10',
+      healthStatus: 'Thriving',
+      note: 'Duplicate milestone check'
+    });
+    expect(auditDup.pointsAwarded).toBe(0);
+
+    const stats = computeTreeSurvivalStats(auditDup.state);
+    expect(stats.totalTrees).toBe(1);
+    expect(stats.verified90Count).toBe(1);
+    expect(stats.survivalRatePct).toBe(100);
+
+    // 5. Multilingual EN/HI/KN helper & selective English preservation
+    expect(SUPPORTED_LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi', 'kn']);
+    expect(t('nav_dashboard', 'hi')).not.toBe('Dashboard');
+    expect(t('nav_dashboard', 'kn')).not.toBe('Dashboard');
+    expect(translatePhrase('Indoor plants', 'hi')).toBe('इनडोर पौधे');
+    expect(translatePhrase('Indoor plants', 'kn')).toBe('ಒಳಾಂಗಣ ಸಸಿಗಳು');
+    expect(translatePhrase('Ocimum tenuiflorum', 'kn')).toBe('Ocimum tenuiflorum');
+    expect(translatePhrase('560098', 'hi')).toBe('560098');
+  });
+
+  it('resolves hyperlocal area+pincode searches like "channasandra cross 560098" and computes OSRM in-map routes', async () => {
+    const origFetch = global.fetch;
+    global.fetch = vi.fn(async (url) => {
+      const sUrl = String(url);
+      if (sUrl.includes('nominatim.openstreetmap.org') && sUrl.includes('channasandra%20560098')) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              name: 'Channasandra',
+              display_name: 'Channasandra, Rajarajeshwari Nagar, Bengaluru, Karnataka, 560098, India',
+              lat: '12.9052',
+              lon: '77.5238',
+              address: {
+                suburb: 'Channasandra',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postcode: '560098',
+                country: 'India'
+              }
+            }
+          ]
+        };
+      }
+      if (sUrl.includes('router.project-osrm.org')) {
+        return {
+          ok: true,
+          json: async () => ({
+            routes: [
+              {
+                distance: 2450,
+                duration: 360,
+                geometry: {
+                  coordinates: [
+                    [77.5238, 12.9052],
+                    [77.5301, 12.912],
+                    [77.5365, 12.9188]
+                  ]
+                },
+                legs: [
+                  {
+                    steps: [
+                      { distance: 800, name: 'Dr. Vishnuvardhan Road', maneuver: { type: 'depart', modifier: 'east' } },
+                      { distance: 1650, name: 'Uttarahalli Main Road', maneuver: { type: 'turn', modifier: 'left' } },
+                      { distance: 0, name: '', maneuver: { type: 'arrive' } }
+                    ]
+                  }
+                ]
+              }
+            ]
+          })
+        };
+      }
+      return { ok: true, json: async () => [] };
+    });
+
+    try {
+      const results = await searchWeatherLocation('channasandra cross 560098');
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].name).toContain('Channasandra');
+      expect(results[0].postcode).toBe('560098');
+      expect(results[0].latitude).toBeCloseTo(12.9052, 3);
+
+      const route = await fetchInMapDirections(12.9052, 77.5238, 12.9188, 77.5365);
+      expect(route.mode).toBe('osrm');
+      expect(route.distanceKm).toBe(2.45);
+      expect(route.durationMin).toBe(6);
+      expect(route.coordinates[0]).toEqual([12.9052, 77.5238]);
+      expect(route.steps[1]).toContain('Turn left onto Uttarahalli Main Road');
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  it('supports 16 Indian speech languages with real-time live typing + bracketed English translation and real JPG demo plant photos', async () => {
+    expect(INDIAN_SPEECH_LANGUAGES.length).toBeGreaterThanOrEqual(15);
+    const codes = INDIAN_SPEECH_LANGUAGES.map((l) => l.code);
+    expect(codes).toEqual(expect.arrayContaining(['hi-IN', 'kn-IN', 'te-IN', 'ta-IN', 'ml-IN', 'mr-IN', 'bn-IN', 'gu-IN']));
+
+    const demo = createDemoState();
+    expect(demo.plants.every((p) => p.fallbackImage.endsWith('.jpg'))).toBe(true);
+    expect(demo.adoptedTrees.every((tr) => tr.fallbackImage.endsWith('.jpg'))).toBe(true);
+
+    const legacyNorm = validateAndNormalizeState({
+      schemaVersion: 2,
+      plants: [{ id: 'p1', name: 'Tulsi', fallbackImage: './images/tulsi.svg' }],
+      tasks: []
+    });
+    expect(legacyNorm.data.plants[0].fallbackImage).toBe('./images/tulsi.jpg');
+
+    const origFetch = global.fetch;
+    const origSpeech = window.SpeechRecognition;
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => [[['Yellow spots on tomato leaves', 'टमाटर के पत्तों पर पीले धब्बे हैं']]]
+    }));
+
+    let mockRecInstance = null;
+    window.SpeechRecognition = class {
+      constructor() {
+        mockRecInstance = this;
+      }
+      start() {
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+    };
+
+    try {
+      const textarea = document.createElement('textarea');
+      const ctrl = startVoiceDictation(textarea, 'hi-IN');
+      expect(ctrl.recognition.interimResults).toBe(true);
+      expect(ctrl.recognition.continuous).toBe(true);
+
+      mockRecInstance.onresult({
+        results: [{ 0: { transcript: 'टमाटर के पत्तों पर पीले धब्बे हैं' }, isFinal: true }]
+      });
+      await new Promise((r) => setTimeout(r, 30));
+
+      expect(textarea.value).toContain('टमाटर के पत्तों पर पीले धब्बे हैं');
+      expect(textarea.value).toContain('(English: Yellow spots on tomato leaves)');
+
+      const directTrans = await translateIndianTextToEnglish('ಎಲೆಗಳ ಮೇಲೆ ಹಳದಿ ಚುಕ್ಕೆಗಳಿವೆ', 'kn-IN');
+      expect(directTrans).toBe('Yellow spots on tomato leaves');
+    } finally {
+      global.fetch = origFetch;
+      window.SpeechRecognition = origSpeech;
+    }
   });
 });

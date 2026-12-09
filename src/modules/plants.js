@@ -115,9 +115,9 @@ export function renderPlantsView(container, { navigate }) {
                     <article class="plant-card card-interactive">
                       <div class="plant-card-media">
                         <img
-                          src="${escapeHtml(plant.fallbackImage || './images/default-plant.svg')}"
+                          src="${escapeHtml(plant.fallbackImage || './images/default-plant.jpg')}"
                           ${plant.imageId ? `data-image-id="${escapeHtml(plant.imageId)}"` : ''}
-                          data-fallback="${escapeHtml(plant.fallbackImage || './images/default-plant.svg')}"
+                          data-fallback="${escapeHtml(plant.fallbackImage || './images/default-plant.jpg')}"
                           alt="${escapeHtml(plant.name)}"
                         />
                         <span class="plant-card-location">
@@ -280,9 +280,9 @@ function renderPlantDetails(container, plant, { navigate }) {
       <div class="detail-hero">
         <img
           class="detail-photo"
-          src="${escapeHtml(plant.fallbackImage || './images/default-plant.svg')}"
+          src="${escapeHtml(plant.fallbackImage || './images/default-plant.jpg')}"
           ${plant.imageId ? `data-image-id="${escapeHtml(plant.imageId)}"` : ''}
-          data-fallback="${escapeHtml(plant.fallbackImage || './images/default-plant.svg')}"
+          data-fallback="${escapeHtml(plant.fallbackImage || './images/default-plant.jpg')}"
           alt="${escapeHtml(plant.name)}"
         />
         <div>

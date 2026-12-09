@@ -14,27 +14,105 @@ import {
   CROP_STAGES,
   IRRIGATION_METHODS,
   SOIL_TYPES,
-  SYMPTOM_CATALOG
+  SYMPTOM_CATALOG,
+  recommendNextRotationCrop
 } from '../data/agriKnowledgeBase.js';
-import { computeCropFinancials } from '../services/engine.js';
+import { computeCropFinancials, computeTreeSurvivalStats } from '../services/engine.js';
+import { fetchInMapDirections, haversineKm } from '../services/nearbyServices.js';
 import { store } from '../services/store.js';
 import { computeSmartIrrigationAdvice } from '../services/weather.js';
 import { formatDisplayDate, getTodayLocal } from '../utils/dateUtils.js';
 import { escapeHtml, validateImageFile } from '../utils/helpers.js';
+import { renderSpeechLangOptionsHtml, startVoiceDictation, t, translateElementTree } from '../utils/i18n.js';
 import { closeModal, iconSpan, mountIcons, openModal, showToast } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
 
 const communityUiState = {
-  tab: null // 'map' | 'plots' | 'ledger' | 'trees' | 'reports'
+  tab: null, // 'map' | 'plots' | 'ledger' | 'trees' | 'reports'
+  reportSearch: '',
+  reportFilter: 'all' // 'all' | 'verified'
 };
 
 let activeLeafletMap = null;
+let activeRouteLayer = null;
 
 export function destroyCommunityMap() {
+  if (activeRouteLayer) {
+    activeRouteLayer.remove();
+    activeRouteLayer = null;
+  }
   if (activeLeafletMap) {
     activeLeafletMap.remove();
     activeLeafletMap = null;
   }
+}
+
+async function plotInMapRoute(container, state, target) {
+  const loc = state.settings?.weatherLocation || { latitude: 12.9716, longitude: 77.5946, name: 'Your Location' };
+  const panel = container.querySelector('#inmap-directions-panel');
+  if (!panel) return;
+
+  panel.hidden = false;
+  panel.innerHTML = `<span class="muted-text">Calculating in-map route to <strong>${escapeHtml(
+    target.name
+  )}</strong>...</span>`;
+
+  const route = await fetchInMapDirections(loc.latitude, loc.longitude, target.latitude, target.longitude);
+
+  if (activeLeafletMap && typeof L !== 'undefined') {
+    if (activeRouteLayer) {
+      activeRouteLayer.remove();
+      activeRouteLayer = null;
+    }
+    const line = L.polyline(route.coordinates, {
+      color: '#244C3A',
+      weight: 5,
+      opacity: 0.92,
+      dashArray: route.mode === 'direct' ? '7 6' : null
+    });
+    const destMarker = L.circleMarker([target.latitude, target.longitude], {
+      radius: 10,
+      color: '#0F766E',
+      fillColor: '#14B8A6',
+      fillOpacity: 0.95
+    }).bindPopup(`<strong>Destination: ${escapeHtml(target.name)}</strong><br/>${route.distanceKm} km (~${route.durationMin} min)`);
+
+    activeRouteLayer = L.layerGroup([line, destMarker]).addTo(activeLeafletMap);
+    try {
+      activeLeafletMap.fitBounds(line.getBounds(), { padding: [36, 36] });
+      destMarker.openPopup();
+    } catch {
+      // ignore in headless test DOM
+    }
+  }
+
+  panel.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <div>
+        <strong>In-Map Route: ${escapeHtml(target.name)}</strong>
+        <div class="muted-text" style="font-size:0.78rem;">
+          ${route.distanceKm} km · ~${route.durationMin} min (${
+            route.mode === 'osrm' ? 'Road Route via OSM/OSRM' : 'Direct Line Route'
+          })
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" type="button" id="clear-inmap-route">Clear Route</button>
+    </div>
+    <ol class="directions-steps">
+      ${route.steps.map((s) => `<li class="directions-step-item">${escapeHtml(s)}</li>`).join('')}
+    </ol>
+  `;
+
+  panel.querySelector('#clear-inmap-route')?.addEventListener('click', () => {
+    if (activeRouteLayer) {
+      activeRouteLayer.remove();
+      activeRouteLayer = null;
+    }
+    panel.hidden = true;
+    panel.innerHTML = '';
+  });
+
+  translateElementTree(panel, state.settings?.language || 'en');
 }
 
 export function renderCommunityView(container) {
@@ -151,6 +229,14 @@ export function renderCommunityView(container) {
       await store.refreshNearbyServices();
       showToast('Updated nearby nurseries & agri offices from OpenStreetMap.', 'success');
     });
+    container.querySelectorAll('[data-inmap-dir-lat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lat = Number(btn.getAttribute('data-inmap-dir-lat'));
+        const lon = Number(btn.getAttribute('data-inmap-dir-lon'));
+        const name = btn.getAttribute('data-inmap-dir-name') || 'Destination';
+        plotInMapRoute(container, state, { latitude: lat, longitude: lon, name });
+      });
+    });
   }
 
   container.querySelector('#comm-add-plot-btn')?.addEventListener('click', openAddPlotModal);
@@ -189,15 +275,74 @@ export function renderCommunityView(container) {
     });
   });
 
-  container.querySelectorAll('[data-officer-action]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const reportId = btn.getAttribute('data-report-id');
-      const status = btn.getAttribute('data-officer-action');
-      const noteInput = container.querySelector(`[data-officer-note="${reportId}"]`);
-      const notes = noteInput ? noteInput.value.trim() : '';
-      await store.updateCommunityReportStatus(reportId, status, notes);
-      showToast(`Report marked as ${status}.`, 'success');
+  container.querySelectorAll('[data-tree-audit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openTreeAuditModal(btn.getAttribute('data-tree-audit'));
     });
+  });
+
+  const bindReportCardEvents = (scope) => {
+    scope.querySelectorAll('[data-officer-action]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const reportId = btn.getAttribute('data-report-id');
+        const status = btn.getAttribute('data-officer-action');
+        const noteInput = scope.querySelector(`[data-officer-note="${reportId}"]`);
+        const bioInput = scope.querySelector(`[data-officer-biocontrol="${reportId}"]`);
+        const notes = noteInput ? noteInput.value.trim() : '';
+        const bioControlAdvice = bioInput ? bioInput.value.trim() : '';
+        await store.updateCommunityReportStatus(reportId, status, notes, bioControlAdvice);
+        showToast(`Report marked as ${status}.`, 'success');
+      });
+    });
+
+    scope.querySelectorAll('[data-promote-advisory]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const reportId = btn.getAttribute('data-promote-advisory');
+        const rep = (store.getState().communityReports || []).find((r) => r.id === reportId);
+        if (!rep) return;
+        const bioInput = scope.querySelector(`[data-officer-biocontrol="${reportId}"]`);
+        const noteInput = scope.querySelector(`[data-officer-note="${reportId}"]`);
+        const bioAdvice = (bioInput?.value || rep.bioControlAdvice || '').trim();
+        const notes = (noteInput?.value || rep.officerNotes || '').trim();
+        const actionText = bioAdvice || notes || rep.description;
+        await store.addOfficerAdvisory({
+          title: `${rep.cropOrPlant} Bio-Control Alert — ${rep.locationWard}`,
+          targetZone: rep.locationWard,
+          targetCrop: rep.cropOrPlant,
+          severity: rep.severity === 'high' ? 'alert' : 'watch',
+          recommendedAction: actionText
+        });
+        showToast('Verified solution promoted to Official Regional Advisory!', 'success');
+      });
+    });
+  };
+
+  bindReportCardEvents(container);
+
+  const reportSearchEl = container.querySelector('#report-archive-search');
+  const reportFilterEl = container.querySelector('#report-archive-filter');
+  const updateFilteredReports = () => {
+    const listWrap = container.querySelector('#community-reports-list');
+    if (!listWrap) return;
+    const latestState = store.getState();
+    listWrap.innerHTML = renderReportCardsHtml(
+      latestState.communityReports || [],
+      latestState.settings.role || 'citizen',
+      latestState.settings.preferences.dateFormat,
+      communityUiState.reportSearch,
+      communityUiState.reportFilter
+    );
+    mountIcons(listWrap);
+    bindReportCardEvents(listWrap);
+  };
+
+  reportSearchEl?.addEventListener('input', (e) => {
+    communityUiState.reportSearch = e.target.value;
+    updateFilteredReports();
+  });
+  reportFilterEl?.addEventListener('change', (e) => {
+    communityUiState.reportFilter = e.target.value;
+    updateFilteredReports();
   });
 }
 
@@ -205,13 +350,30 @@ function renderMapAndServicesHtml(state) {
   const loc = state.settings?.weatherLocation || { name: 'Bengaluru', latitude: 12.9716, longitude: 77.5946 };
   const services = store.nearbyServices || [];
   const loading = store.nearbyLoading;
+  const nearbyOutbreaks = store.getNearbyVerifiedOutbreaks(5);
 
   return `
+    ${
+      nearbyOutbreaks.length > 0
+        ? `
+          <div class="notice-banner is-danger" style="margin-bottom:14px;">
+            ${iconSpan('alert-triangle')}
+            <div>
+              <strong>5 km Outbreak Risk Zone Alert:</strong>
+              ${nearbyOutbreaks.length} verified outbreak(s) within 5 km — closest is
+              <strong>${escapeHtml(nearbyOutbreaks[0].cropOrPlant)}</strong> at
+              <strong>${nearbyOutbreaks[0].distanceKm} km</strong> (${escapeHtml(nearbyOutbreaks[0].locationWard)}).
+              Red risk circle plotted on the map below.
+            </div>
+          </div>
+        `
+        : ''
+    }
     <div class="notice-banner" style="margin-bottom:16px;">
       ${iconSpan('compass')}
       <div>
         <strong>Live Geo-Map (${escapeHtml(loc.name)}):</strong> Interactive OpenStreetMap showing real geo-tagged
-        Farmer Pest Reports, Citizen Adopted Trees, and nearby physical Nurseries / Agri Offices queried via Overpass API.
+        Farmer Pest Reports (with 5 km verified outbreak quarantine rings), Citizen Adopted Trees, and nearby physical Nurseries / Agri Offices via Overpass API.
       </div>
     </div>
 
@@ -220,10 +382,11 @@ function renderMapAndServicesHtml(state) {
         <div id="community-leaflet-map" style="height:420px; width:100%; border-radius:10px; background:var(--bg-subtle);"></div>
         <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:10px; font-size:0.78rem; color:var(--muted);">
           <span><strong>Blue:</strong> Your Location</span>
-          <span><strong>Red/Amber:</strong> Pest Reports</span>
+          <span><strong>Red 5 km Circle:</strong> Verified Outbreak Risk Zone</span>
           <span><strong>Green:</strong> Adopted Trees</span>
           <span><strong>Teal:</strong> Nearby Nurseries & Agri Offices</span>
         </div>
+        <div id="inmap-directions-panel" class="directions-panel" hidden></div>
       </section>
 
       <section class="card">
@@ -255,12 +418,15 @@ function renderMapAndServicesHtml(state) {
                               <span>${escapeHtml(s.address)}</span>
                             </div>
                           </div>
-                          <a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer"
-                            href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                              `${s.latitude},${s.longitude}`
-                            )}">
-                            Directions
-                          </a>
+                          <button
+                            class="btn btn-secondary btn-sm"
+                            type="button"
+                            data-inmap-dir-lat="${s.latitude}"
+                            data-inmap-dir-lon="${s.longitude}"
+                            data-inmap-dir-name="${escapeHtml(s.name)}"
+                          >
+                            ${iconSpan('compass')} Directions
+                          </button>
                         </div>
                       `
                       )
@@ -313,15 +479,33 @@ function mountLeafletMap(container, state) {
           .bindPopup(
             `<strong>Tree: ${escapeHtml(tree.nickname)}</strong><br/>${escapeHtml(tree.species)}<br/>Status: ${escapeHtml(
               tree.healthStatus
-            )}`
+            )}<br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" data-popup-route-lat="${tree.latitude}" data-popup-route-lon="${tree.longitude}" data-popup-route-name="${escapeHtml(
+              tree.nickname
+            )}">Route on Map</button>`
           );
       }
     }
 
-    // Community pest reports
+    // Community pest reports & 5 km outbreak quarantine rings for verified outbreaks
     for (const rep of state.communityReports || []) {
       if (typeof rep.latitude === 'number' && typeof rep.longitude === 'number') {
-        const isHigh = rep.severity === 'high' || rep.status === 'verified';
+        const isVerified = rep.status === 'verified';
+        const isHigh = rep.severity === 'high' || isVerified;
+        if (isVerified) {
+          L.circle([rep.latitude, rep.longitude], {
+            radius: 5000,
+            color: '#9B2C2C',
+            weight: 1.5,
+            fillColor: '#E53E3E',
+            fillOpacity: 0.12
+          })
+            .addTo(activeLeafletMap)
+            .bindPopup(
+              `<strong>5 km Verified Outbreak Risk Zone</strong><br/>${escapeHtml(rep.cropOrPlant)} (${escapeHtml(
+                rep.locationWard
+              )})`
+            );
+        }
         L.circleMarker([rep.latitude, rep.longitude], {
           radius: 8,
           color: isHigh ? '#9B2C2C' : '#B7791F',
@@ -332,10 +516,25 @@ function mountLeafletMap(container, state) {
           .bindPopup(
             `<strong>Report: ${escapeHtml(rep.cropOrPlant)}</strong><br/>Status: ${escapeHtml(
               rep.status
-            )} · ${escapeHtml(rep.locationWard)}<br/>${escapeHtml(rep.description.slice(0, 120))}`
+            )} · ${escapeHtml(rep.locationWard)}<br/>${escapeHtml(
+              rep.description.slice(0, 120)
+            )}<br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" data-popup-route-lat="${rep.latitude}" data-popup-route-lon="${rep.longitude}" data-popup-route-name="${escapeHtml(
+              `${rep.cropOrPlant} (${rep.locationWard})`
+            )}">Route on Map</button>`
           );
       }
     }
+
+    activeLeafletMap.on('popupopen', (evt) => {
+      const popupEl = evt.popup?.getElement?.();
+      const routeBtn = popupEl?.querySelector('[data-popup-route-lat]');
+      routeBtn?.addEventListener('click', () => {
+        const lat = Number(routeBtn.getAttribute('data-popup-route-lat'));
+        const lon = Number(routeBtn.getAttribute('data-popup-route-lon'));
+        const name = routeBtn.getAttribute('data-popup-route-name') || 'Destination';
+        plotInMapRoute(container, state, { latitude: lat, longitude: lon, name });
+      });
+    });
 
     // Nearby Overpass agri POIs
     for (const svc of store.nearbyServices || []) {
@@ -388,14 +587,17 @@ function renderFarmerPlotsHtml(state, weather, dateFormat) {
                   cropKc: kc,
                   areaSqM: 200
                 });
+                const rotation = recommendNextRotationCrop(plot.cropId, plot.previousCropId);
                 return `
                   <article class="card">
                     <div class="section-header" style="margin-bottom:10px;">
                       <div>
                         <h3 class="section-title">${escapeHtml(plot.name)}</h3>
-                        <span class="muted-text">${escapeHtml(plot.cropName)} · ${escapeHtml(
-                          plot.areaValue
-                        )} ${escapeHtml(plot.areaUnit)} · ${escapeHtml(plot.ward)}</span>
+                        <span class="muted-text">${escapeHtml(plot.cropName)} (${escapeHtml(
+                          rotation.currentFamily
+                        )}) · ${escapeHtml(plot.areaValue)} ${escapeHtml(plot.areaUnit)} · ${escapeHtml(
+                          plot.ward
+                        )}</span>
                       </div>
                       <span class="badge ${
                         advice.tone === 'success'
@@ -429,8 +631,31 @@ function renderFarmerPlotsHtml(state, weather, dateFormat) {
                       </div>
                     </div>
 
-                    <p class="muted-text" style="margin:0 0 12px;">${escapeHtml(advice.reason)}</p>
-                    <div style="display:flex; justify-content:flex-end;">
+                    <p class="muted-text" style="margin:0 0 8px;">${escapeHtml(advice.reason)}</p>
+                    <div class="rotation-callout ${rotation.hasRiskFlag ? 'is-warning' : ''}">
+                      <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                        <strong>${iconSpan('refresh-cw')} Crop Rotation Advisor</strong>
+                        <span class="badge ${rotation.hasRiskFlag ? 'badge-due-today' : 'badge-completed'}">
+                          Next: ${escapeHtml((rotation.recommendedNext || []).join(' / '))}
+                        </span>
+                      </div>
+                      ${
+                        rotation.previousCrop
+                          ? `<div class="muted-text" style="font-size:0.76rem;">Previous season: ${escapeHtml(
+                              rotation.previousCrop
+                            )}</div>`
+                          : ''
+                      }
+                      ${
+                        rotation.sameFamilyWarning
+                          ? `<div style="font-size:0.8rem; color:#8A4B00; font-weight:600; margin-top:2px;">${escapeHtml(
+                              rotation.sameFamilyWarning
+                            )}</div>`
+                          : ''
+                      }
+                      <div style="margin-top:2px;">${escapeHtml(rotation.advice)}</div>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
                       <button class="icon-btn" type="button" title="Delete plot" data-plot-delete="${escapeHtml(
                         plot.id
                       )}">${iconSpan('trash-2')}</button>
@@ -599,19 +824,43 @@ function renderAdoptedTreesHtml(state, dateFormat) {
       <div class="empty-state">
         <div class="empty-state-icon">${iconSpan('trees')}</div>
         <h3>Adopt a Community Sapling</h3>
-        <p>Track street, park, or school saplings with GPS pin + real photograph, log watering check-ins, and earn civic stewardship points.</p>
+        <p>Track street, park, or school saplings with GPS pin + real photograph, log watering & 90-day survival audits, and earn civic stewardship points.</p>
       </div>
     `;
   }
 
+  const survival = computeTreeSurvivalStats(state);
+
   return `
+    <section class="kpi-grid" style="margin-bottom:16px;" aria-label="Civic Sapling Survival Metrics">
+      <div class="kpi-card">
+        <div>
+          <span class="kpi-label">Civic Survival Rate</span>
+          <div class="kpi-value">${survival.survivalRatePct}%</div>
+          <div class="kpi-meta">${survival.survivingCount} of ${survival.totalTrees} saplings thriving</div>
+        </div>
+        <div class="kpi-icon is-success">${iconSpan('shield-check')}</div>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <span class="kpi-label">30-Day+ Audited</span>
+          <div class="kpi-value">${survival.verified30Plus}</div>
+          <div class="kpi-meta">${survival.verified90Count} reached 90-day maturity</div>
+        </div>
+        <div class="kpi-icon">${iconSpan('trees')}</div>
+      </div>
+    </section>
+
     <div class="plant-grid">
       ${trees
-        .map(
-          (tree) => `
+        .map((tree) => {
+          const checkInsCount = (tree.checkIns || []).length;
+          const stageLabel = tree.survivalStage || 'Planted (Day 1)';
+          const is90 = stageLabel.includes('90');
+          return `
           <article class="plant-card">
             <div class="plant-card-media">
-              <img src="${escapeHtml(tree.photoUrl || tree.fallbackImage || './images/tulsi.svg')}" alt="${escapeHtml(
+              <img src="${escapeHtml(tree.photoUrl || tree.fallbackImage || './images/neem-tree.jpg')}" alt="${escapeHtml(
                 tree.species
               )}" />
               <span class="plant-card-location">${iconSpan('map-pin')} ${escapeHtml(tree.wardLocation)}</span>
@@ -623,26 +872,127 @@ function renderAdoptedTreesHtml(state, dateFormat) {
                   <span class="badge ${
                     tree.healthStatus === 'Thriving' ? 'badge-completed' : 'badge-due-today'
                   }">${escapeHtml(tree.healthStatus)}</span>
+                  <span class="badge ${is90 ? 'badge-completed' : 'badge-upcoming'}">${escapeHtml(stageLabel)}</span>
                   <span>${escapeHtml(tree.species)}</span>
                 </div>
               </div>
               <p class="muted-text" style="margin:0; font-size:0.84rem;">${escapeHtml(tree.notes)}</p>
               <div class="plant-card-next">
-                <span class="muted-text">Last watered</span>
+                <span class="muted-text">Last watered · ${checkInsCount} audit${checkInsCount === 1 ? '' : 's'}</span>
                 <strong>${escapeHtml(formatDisplayDate(tree.lastWateredDate, dateFormat))}</strong>
               </div>
             </div>
-            <div class="plant-card-footer">
+            <div class="plant-card-footer" style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" type="button" data-tree-water="${escapeHtml(tree.id)}">
-                ${iconSpan('droplets')} Log Watering (+10 pts)
+                ${iconSpan('droplets')} Water (+10)
+              </button>
+              <button class="btn btn-secondary btn-sm" type="button" data-tree-audit="${escapeHtml(tree.id)}">
+                ${iconSpan('shield-check')} Survival Audit (+15)
               </button>
             </div>
           </article>
-        `
-        )
+        `;
+        })
         .join('')}
     </div>
   `;
+}
+
+function renderReportCardsHtml(reports, role, dateFormat, query = '', filterStatus = 'all') {
+  const q = String(query || '').trim().toLowerCase();
+  const filtered = reports.filter((rep) => {
+    if (filterStatus === 'verified' && rep.status !== 'verified') return false;
+    if (!q) return true;
+    const hay = `${rep.cropOrPlant} ${rep.locationWard} ${rep.description} ${rep.officerNotes || ''} ${
+      rep.bioControlAdvice || ''
+    }`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (filtered.length === 0) {
+    return `<p class="muted-text">No matching field reports or verified solutions found.</p>`;
+  }
+
+  return filtered
+    .map(
+      (rep) => `
+      <article class="task-row is-${
+        rep.status === 'pending' ? 'due-today' : rep.status === 'verified' ? 'overdue' : 'upcoming'
+      }" style="flex-direction:column; align-items:stretch;">
+        <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <strong>${escapeHtml(rep.cropOrPlant)} — ${escapeHtml(rep.locationWard)}</strong>
+          <div style="display:flex; gap:6px;">
+            <span class="badge ${
+              rep.severity === 'high'
+                ? 'badge-overdue'
+                : rep.severity === 'medium'
+                  ? 'badge-due-today'
+                  : 'badge-neutral'
+            }">${escapeHtml(rep.severity)} severity</span>
+            <span class="badge ${
+              rep.status === 'verified'
+                ? 'badge-completed'
+                : rep.status === 'pending'
+                  ? 'badge-due-today'
+                  : 'badge-neutral'
+            }">${escapeHtml(rep.status)}</span>
+          </div>
+        </div>
+        <div class="muted-text" style="font-size:0.78rem;">
+          Reported by ${escapeHtml(rep.reporterName)} (${escapeHtml(rep.reporterRole)}) · ${escapeHtml(
+            formatDisplayDate(String(rep.createdAt).slice(0, 10), dateFormat)
+          )}
+        </div>
+        <p style="margin:4px 0 0; font-size:0.86rem;">${escapeHtml(rep.description)}</p>
+        ${
+          rep.photoUrl
+            ? `<img src="${escapeHtml(
+                rep.photoUrl
+              )}" alt="Field evidence" style="max-height:160px; object-fit:cover; border-radius:8px; margin-top:6px;" />`
+            : ''
+        }
+        ${
+          rep.officerNotes
+            ? `<div style="padding:8px 10px; background:var(--bg-sage-soft); border-radius:6px; font-size:0.82rem; margin-top:6px;">
+                <strong>Officer Note:</strong> ${escapeHtml(rep.officerNotes)}
+              </div>`
+            : ''
+        }
+        ${
+          rep.bioControlAdvice
+            ? `<div style="padding:8px 10px; background:#EDF6EF; border:1px solid #C7E0CC; border-radius:6px; font-size:0.82rem; margin-top:6px;">
+                <strong>Verified Bio-Control Solution:</strong> ${escapeHtml(rep.bioControlAdvice)}
+              </div>`
+            : ''
+        }
+        ${
+          role === 'officer'
+            ? `
+              <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+                <input class="form-control" type="text" placeholder="Officer verification note..."
+                  data-officer-note="${escapeHtml(rep.id)}" value="${escapeHtml(rep.officerNotes)}"
+                  style="padding:6px 10px; font-size:0.82rem;" />
+                <input class="form-control" type="text" placeholder="Bio-Control / Safe Remedy (e.g., Neem oil 3ml/L, Sticky traps)..."
+                  data-officer-biocontrol="${escapeHtml(rep.id)}" value="${escapeHtml(rep.bioControlAdvice || '')}"
+                  style="padding:6px 10px; font-size:0.82rem;" />
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" type="button"
+                    data-report-id="${escapeHtml(rep.id)}" data-officer-action="verified">Verify</button>
+                  <button class="btn btn-secondary btn-sm" type="button"
+                    data-report-id="${escapeHtml(rep.id)}" data-officer-action="resolved">Resolve</button>
+                  <button class="btn btn-ghost btn-sm" type="button"
+                    data-report-id="${escapeHtml(rep.id)}" data-officer-action="dismissed">Dismiss</button>
+                  <button class="btn btn-secondary btn-sm" type="button"
+                    data-promote-advisory="${escapeHtml(rep.id)}">${iconSpan('bell-ring')} Promote to Advisory</button>
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </article>
+    `
+    )
+    .join('');
 }
 
 function renderReportsAndAdvisoriesHtml(state, role, dateFormat) {
@@ -694,88 +1044,33 @@ function renderReportsAndAdvisoriesHtml(state, role, dateFormat) {
       <section class="card">
         <div class="section-header">
           <div>
-            <h3 class="section-title">Community Field Issue Reports (${reports.length})</h3>
+            <h3 class="section-title">Community Field Issue Reports & Solutions Archive (${reports.length})</h3>
             <p class="muted-text" style="margin:2px 0 0;">
               ${
                 role === 'officer'
-                  ? 'Officer Verification Queue: inspect photo evidence & update verification status.'
-                  : 'Geo-tagged farmer pest/disease reports for officer verification.'
+                  ? 'Officer Verification Queue: inspect photo evidence, add bio-control advice & promote advisories.'
+                  : 'Geo-tagged farmer pest/disease reports and verified field solutions.'
               }
             </p>
           </div>
         </div>
-        ${
-          reports.length === 0
-            ? `<p class="muted-text">No field reports submitted yet.</p>`
-            : `<div class="task-list">
-                ${reports
-                  .map(
-                    (rep) => `
-                    <article class="task-row is-${
-                      rep.status === 'pending' ? 'due-today' : rep.status === 'verified' ? 'overdue' : 'upcoming'
-                    }" style="flex-direction:column; align-items:stretch;">
-                      <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                        <strong>${escapeHtml(rep.cropOrPlant)} — ${escapeHtml(rep.locationWard)}</strong>
-                        <div style="display:flex; gap:6px;">
-                          <span class="badge ${
-                            rep.severity === 'high'
-                              ? 'badge-overdue'
-                              : rep.severity === 'medium'
-                                ? 'badge-due-today'
-                                : 'badge-neutral'
-                          }">${escapeHtml(rep.severity)} severity</span>
-                          <span class="badge ${
-                            rep.status === 'verified'
-                              ? 'badge-completed'
-                              : rep.status === 'pending'
-                                ? 'badge-due-today'
-                                : 'badge-neutral'
-                          }">${escapeHtml(rep.status)}</span>
-                        </div>
-                      </div>
-                      <div class="muted-text" style="font-size:0.78rem;">
-                        Reported by ${escapeHtml(rep.reporterName)} (${escapeHtml(rep.reporterRole)}) · ${escapeHtml(
-                          formatDisplayDate(String(rep.createdAt).slice(0, 10), dateFormat)
-                        )}
-                      </div>
-                      <p style="margin:4px 0 0; font-size:0.86rem;">${escapeHtml(rep.description)}</p>
-                      ${
-                        rep.photoUrl
-                          ? `<img src="${escapeHtml(
-                              rep.photoUrl
-                            )}" alt="Field evidence" style="max-height:160px; object-fit:cover; border-radius:8px; margin-top:6px;" />`
-                          : ''
-                      }
-                      ${
-                        rep.officerNotes
-                          ? `<div style="padding:8px 10px; background:var(--bg-sage-soft); border-radius:6px; font-size:0.82rem; margin-top:6px;">
-                              <strong>Officer Note:</strong> ${escapeHtml(rep.officerNotes)}
-                            </div>`
-                          : ''
-                      }
-                      ${
-                        role === 'officer'
-                          ? `
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
-                              <input class="form-control" type="text" placeholder="Officer verification note..."
-                                data-officer-note="${escapeHtml(rep.id)}" value="${escapeHtml(rep.officerNotes)}"
-                                style="flex:1; min-width:160px; padding:6px 10px; font-size:0.82rem;" />
-                              <button class="btn btn-primary btn-sm" type="button"
-                                data-report-id="${escapeHtml(rep.id)}" data-officer-action="verified">Verify</button>
-                              <button class="btn btn-secondary btn-sm" type="button"
-                                data-report-id="${escapeHtml(rep.id)}" data-officer-action="resolved">Resolve</button>
-                              <button class="btn btn-ghost btn-sm" type="button"
-                                data-report-id="${escapeHtml(rep.id)}" data-officer-action="dismissed">Dismiss</button>
-                            </div>
-                          `
-                          : ''
-                      }
-                    </article>
-                  `
-                  )
-                  .join('')}
-              </div>`
-        }
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input
+            class="form-control"
+            id="report-archive-search"
+            type="search"
+            placeholder="Search verified crop solutions, pests, bio-control..."
+            value="${escapeHtml(communityUiState.reportSearch)}"
+            style="flex:1; min-width:180px; padding:7px 10px; font-size:0.84rem;"
+          />
+          <select class="form-control" id="report-archive-filter" style="width:auto; padding:7px 10px; font-size:0.84rem;">
+            <option value="all" ${communityUiState.reportFilter === 'all' ? 'selected' : ''}>All Reports</option>
+            <option value="verified" ${communityUiState.reportFilter === 'verified' ? 'selected' : ''}>Verified Solutions</option>
+          </select>
+        </div>
+        <div class="task-list" id="community-reports-list">
+          ${renderReportCardsHtml(reports, role, dateFormat, communityUiState.reportSearch, communityUiState.reportFilter)}
+        </div>
       </section>
     </div>
   `;
@@ -794,8 +1089,15 @@ function openAddPlotModal() {
             <input class="form-control" id="plot-name" name="name" required placeholder="e.g., South Drip Block" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="plot-crop">Crop *</label>
+            <label class="form-label" for="plot-crop">Current Crop *</label>
             <select class="form-control" id="plot-crop" name="cropId">
+              ${AGRI_CROPS.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="plot-prev-crop">Previous Season Crop (for rotation check)</label>
+            <select class="form-control" id="plot-prev-crop" name="previousCropId">
+              <option value="">First season / Fallow / Unknown</option>
               ${AGRI_CROPS.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
             </select>
           </div>
@@ -856,6 +1158,7 @@ function openAddPlotModal() {
           name: form.name.value,
           cropId: crop.id,
           cropName: crop.name,
+          previousCropId: form.previousCropId.value || '',
           areaValue: Number(form.areaValue.value),
           areaUnit: form.areaUnit.value,
           stage: form.stage.value,
@@ -1133,8 +1436,92 @@ function openAddTreeModal() {
   );
 }
 
+function openTreeAuditModal(treeId) {
+  const state = store.getState();
+  const tree = (state.adoptedTrees || []).find((tr) => tr.id === treeId);
+  if (!tree) return;
+  const loc = state.settings?.weatherLocation;
+  const distanceMeters =
+    loc && typeof tree.latitude === 'number' && typeof tree.longitude === 'number'
+      ? Math.round(haversineKm(loc.latitude, loc.longitude, tree.latitude, tree.longitude) * 1000)
+      : null;
+
+  openModal(
+    `90-Day Survival Audit: ${escapeHtml(tree.nickname)}`,
+    `
+      <form id="tree-audit-form">
+        <div class="notice-banner" style="margin-bottom:14px;">
+          ${iconSpan('shield-check')}
+          <div>
+            Current Stage: <strong>${escapeHtml(tree.survivalStage || 'Planted (Day 1)')}</strong> ·
+            Planted on ${escapeHtml(tree.plantedDate || getTodayLocal())}
+            ${
+              distanceMeters !== null
+                ? `<br/>GPS proximity check: <strong>${distanceMeters} m</strong> from recorded tree pin.`
+                : ''
+            }
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="audit-health">Sapling Health Status *</label>
+            <select class="form-control" id="audit-health" name="healthStatus">
+              <option value="Thriving" selected>Thriving (New shoots / healthy leaves)</option>
+              <option value="Needs Care">Needs Care (Wilting / dry soil)</option>
+              <option value="At Risk">At Risk (Pest / animal damage)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="audit-photo">Verification Photo (optional)</label>
+            <input class="form-control" id="audit-photo" type="file" accept="image/jpeg,image/png,image/webp" />
+          </div>
+          <div class="form-group full-width">
+            <label class="form-label" for="audit-note">Audit Observation *</label>
+            <textarea class="form-control" id="audit-note" name="note" required
+              placeholder="e.g., Sapling height ~95cm, mulching intact, thriving after monsoon rains."></textarea>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-secondary" type="button" id="audit-cancel">Cancel</button>
+          <button class="btn btn-primary" type="submit">Submit Survival Check-In (+15 pts)</button>
+        </div>
+      </form>
+    `,
+    (bodyEl) => {
+      bodyEl.querySelector('#audit-cancel')?.addEventListener('click', closeModal);
+      bodyEl.querySelector('#tree-audit-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const file = bodyEl.querySelector('#audit-photo')?.files?.[0] || null;
+        if (file && !validateImageFile(file).valid) {
+          showToast(validateImageFile(file).error, 'error');
+          return;
+        }
+        const res = await store.logTreeSurvivalCheckIn(
+          treeId,
+          {
+            healthStatus: form.healthStatus.value,
+            note: form.note.value,
+            distanceMeters
+          },
+          file
+        );
+        showToast(
+          `Survival audit recorded (${res.milestone})!${
+            res.pointsAwarded ? ` +${res.pointsAwarded} civic points earned.` : ''
+          }`,
+          'success'
+        );
+        closeModal();
+      });
+    }
+  );
+}
+
 function openSubmitReportModal() {
-  const loc = store.getState().settings?.weatherLocation;
+  const state = store.getState();
+  const loc = state.settings?.weatherLocation;
+  const lang = state.settings?.language || 'en';
   openModal(
     'Submit Geo-Tagged Field Issue to Officer',
     `
@@ -1176,9 +1563,19 @@ function openSubmitReportModal() {
             </div>
           </div>
           <div class="form-group full-width">
-            <label class="form-label" for="rep-desc">Field Observation Notes *</label>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <label class="form-label" for="rep-desc" style="margin:0;">Field Observation Notes *</label>
+              <div class="voice-controls-row">
+                <select class="form-control voice-lang-select" id="rep-voice-lang" aria-label="Voice dictation language">
+                  ${renderSpeechLangOptionsHtml(lang)}
+                </select>
+                <button class="btn btn-secondary btn-sm voice-btn" type="button" id="rep-voice-btn">
+                  ${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}
+                </button>
+              </div>
+            </div>
             <textarea class="form-control" id="rep-desc" name="description" required
-              placeholder="Describe affected leaves/stems, when it started, and irrigation history..."></textarea>
+              placeholder="Speak in any Indian language or type notes (auto-translates to English in brackets below)..."></textarea>
           </div>
         </div>
         <div class="form-actions">
@@ -1188,6 +1585,41 @@ function openSubmitReportModal() {
       </form>
     `,
     (bodyEl) => {
+      const voiceBtn = bodyEl.querySelector('#rep-voice-btn');
+      const voiceLangEl = bodyEl.querySelector('#rep-voice-lang');
+      const descEl = bodyEl.querySelector('#rep-desc');
+      let activeSession = null;
+
+      voiceBtn?.addEventListener('click', () => {
+        if (activeSession) {
+          activeSession.stop();
+          activeSession = null;
+          return;
+        }
+        const selectedSpeechLang = voiceLangEl?.value || lang;
+        activeSession = startVoiceDictation(descEl, selectedSpeechLang, {
+          onStart: () => {
+            voiceBtn.classList.add('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} Stop Speaking`;
+            mountIcons(voiceBtn);
+            showToast('Listening in real time... tap again to stop.', 'info');
+          },
+          onEnd: () => {
+            activeSession = null;
+            voiceBtn.classList.remove('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}`;
+            mountIcons(voiceBtn);
+          },
+          onError: (msg) => {
+            activeSession = null;
+            voiceBtn.classList.remove('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}`;
+            mountIcons(voiceBtn);
+            showToast(msg, 'error');
+          }
+        });
+      });
+
       bodyEl.querySelector('#rep-cancel')?.addEventListener('click', closeModal);
       bodyEl.querySelector('#report-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();

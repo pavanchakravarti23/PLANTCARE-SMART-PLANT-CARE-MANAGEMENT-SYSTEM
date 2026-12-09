@@ -16,6 +16,8 @@ export const AGRI_CROPS = [
   {
     id: 'tomato',
     name: 'Tomato',
+    family: 'Solanaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Rabi / Kharif / Summer',
     kcByStage: { Seedling: 0.6, Vegetative: 0.85, Flowering: 1.15, 'Fruiting / Grain Fill': 1.05, 'Harvest Ready': 0.8 },
     npkPerAcreKg: { N: 45, P: 25, K: 25 },
@@ -26,6 +28,8 @@ export const AGRI_CROPS = [
   {
     id: 'rice',
     name: 'Rice (Paddy)',
+    family: 'Poaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Kharif / Rabi',
     kcByStage: { Seedling: 1.05, Vegetative: 1.1, Flowering: 1.2, 'Fruiting / Grain Fill': 1.15, 'Harvest Ready': 0.85 },
     npkPerAcreKg: { N: 48, P: 24, K: 20 },
@@ -36,6 +40,8 @@ export const AGRI_CROPS = [
   {
     id: 'wheat',
     name: 'Wheat',
+    family: 'Poaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Rabi',
     kcByStage: { Seedling: 0.55, Vegetative: 0.9, Flowering: 1.15, 'Fruiting / Grain Fill': 1.0, 'Harvest Ready': 0.45 },
     npkPerAcreKg: { N: 50, P: 24, K: 16 },
@@ -46,6 +52,8 @@ export const AGRI_CROPS = [
   {
     id: 'mustard',
     name: 'Mustard',
+    family: 'Brassicaceae',
+    nutrientRole: 'medium_feeder',
     season: 'Rabi',
     kcByStage: { Seedling: 0.5, Vegetative: 0.8, Flowering: 1.05, 'Fruiting / Grain Fill': 0.95, 'Harvest Ready': 0.5 },
     npkPerAcreKg: { N: 32, P: 16, K: 12 },
@@ -56,6 +64,8 @@ export const AGRI_CROPS = [
   {
     id: 'maize',
     name: 'Maize',
+    family: 'Poaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Kharif / Spring',
     kcByStage: { Seedling: 0.55, Vegetative: 0.85, Flowering: 1.2, 'Fruiting / Grain Fill': 1.05, 'Harvest Ready': 0.6 },
     npkPerAcreKg: { N: 48, P: 24, K: 16 },
@@ -66,6 +76,8 @@ export const AGRI_CROPS = [
   {
     id: 'potato',
     name: 'Potato',
+    family: 'Solanaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Rabi',
     kcByStage: { Seedling: 0.5, Vegetative: 0.85, Flowering: 1.15, 'Fruiting / Grain Fill': 1.05, 'Harvest Ready': 0.75 },
     npkPerAcreKg: { N: 60, P: 32, K: 40 },
@@ -76,6 +88,8 @@ export const AGRI_CROPS = [
   {
     id: 'cotton',
     name: 'Cotton',
+    family: 'Malvaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Kharif',
     kcByStage: { Seedling: 0.45, Vegetative: 0.8, Flowering: 1.15, 'Fruiting / Grain Fill': 1.0, 'Harvest Ready': 0.6 },
     npkPerAcreKg: { N: 40, P: 20, K: 20 },
@@ -86,6 +100,8 @@ export const AGRI_CROPS = [
   {
     id: 'chickpea',
     name: 'Chickpea (Chana)',
+    family: 'Fabaceae',
+    nutrientRole: 'nitrogen_fixer',
     season: 'Rabi',
     kcByStage: { Seedling: 0.45, Vegetative: 0.75, Flowering: 1.0, 'Fruiting / Grain Fill': 0.9, 'Harvest Ready': 0.4 },
     npkPerAcreKg: { N: 10, P: 20, K: 10 },
@@ -96,6 +112,8 @@ export const AGRI_CROPS = [
   {
     id: 'groundnut',
     name: 'Groundnut',
+    family: 'Fabaceae',
+    nutrientRole: 'nitrogen_fixer',
     season: 'Kharif / Summer',
     kcByStage: { Seedling: 0.5, Vegetative: 0.8, Flowering: 1.05, 'Fruiting / Grain Fill': 0.95, 'Harvest Ready': 0.55 },
     npkPerAcreKg: { N: 10, P: 20, K: 18 },
@@ -106,6 +124,8 @@ export const AGRI_CROPS = [
   {
     id: 'banana',
     name: 'Banana',
+    family: 'Musaceae',
+    nutrientRole: 'heavy_feeder',
     season: 'Perennial',
     kcByStage: { Seedling: 0.65, Vegetative: 0.95, Flowering: 1.15, 'Fruiting / Grain Fill': 1.2, 'Harvest Ready': 1.0 },
     npkPerAcreKg: { N: 80, P: 25, K: 100 },
@@ -253,5 +273,44 @@ export function evaluateSymptomTriage({ cropId = 'tomato', symptomIds = [], stag
     urgency: shouldEscalate ? 'Officer Review Recommended' : 'Routine Field Care',
     disclaimer:
       'Rule-based IPM triage only (not an automated disease diagnosis). Escalate spreading or severe symptoms to your local Agricultural Officer.'
+  };
+}
+
+/**
+ * Rule-Based Crop Rotation & Soil Recovery Advisor.
+ * Evaluates current vs previous crop family & nutrient role to prevent soil exhaustion
+ * and family-specific pest/disease carryover.
+ */
+export function recommendNextRotationCrop(currentCropId, previousCropId = '') {
+  const current = AGRI_CROPS.find((c) => c.id === currentCropId) || AGRI_CROPS[0];
+  const prev = previousCropId ? AGRI_CROPS.find((c) => c.id === previousCropId) : null;
+
+  const sameFamilyWarning =
+    prev && prev.family === current.family
+      ? `Caution: ${current.name} and previous ${prev.name} belong to the same botanical family (${current.family}), increasing soil-borne disease and pest carryover risk.`
+      : null;
+
+  const consecutiveHeavyFeeder =
+    prev && prev.nutrientRole === 'heavy_feeder' && current.nutrientRole === 'heavy_feeder'
+      ? `Soil Recovery Note: Two consecutive heavy-feeding crops (${prev.name} → ${current.name}) deplete topsoil nitrogen.`
+      : null;
+
+  const recommendedNext =
+    current.nutrientRole === 'nitrogen_fixer'
+      ? ['Maize', 'Tomato', 'Wheat']
+      : ['Chickpea (Chana)', 'Groundnut'];
+
+  return {
+    currentCrop: current.name,
+    currentFamily: current.family,
+    previousCrop: prev?.name || null,
+    sameFamilyWarning,
+    consecutiveHeavyFeeder,
+    hasRiskFlag: Boolean(sameFamilyWarning || consecutiveHeavyFeeder),
+    recommendedNext,
+    advice:
+      current.nutrientRole === 'nitrogen_fixer'
+        ? `${current.name} (${current.family}) fixes atmospheric nitrogen—follow next season with a nutrient-demanding cereal or vegetable (${recommendedNext.join(', ')}).`
+        : `After harvesting ${current.name}, rotate to a nitrogen-fixing legume (${recommendedNext.join(' or ')}) to rebuild soil organic nitrogen and break pest cycles.`
   };
 }

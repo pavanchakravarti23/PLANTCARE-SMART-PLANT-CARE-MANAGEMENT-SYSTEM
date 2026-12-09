@@ -17,6 +17,7 @@ import {
   pad2
 } from '../utils/dateUtils.js';
 import { generateId } from '../utils/helpers.js';
+import { haversineKm } from './nearbyServices.js';
 
 export const ACTIVITY_TYPES = [
   'Watering',
@@ -144,7 +145,7 @@ export function addPlantInState(state, plantInput) {
     type: String(plantInput.type || '').trim().slice(0, 120),
     category: plantInput.category || 'Indoor plants',
     imageId: plantInput.imageId || null,
-    fallbackImage: plantInput.fallbackImage || './images/default-plant.svg',
+    fallbackImage: plantInput.fallbackImage || './images/default-plant.jpg',
     dateAdded: isValidLocalDate(plantInput.dateAdded) ? plantInput.dateAdded : getTodayLocal(),
     location: plantInput.location || 'Balcony',
     sunlightPreference: plantInput.sunlightPreference || 'Bright indirect light',
@@ -546,7 +547,7 @@ export function addGrowthEntryInState(state, entryInput) {
     id: entryInput.id || generateId('growth'),
     plantId: plant.id,
     imageId: entryInput.imageId || null,
-    fallbackImage: entryInput.fallbackImage || plant.fallbackImage || './images/default-plant.svg',
+    fallbackImage: entryInput.fallbackImage || plant.fallbackImage || './images/default-plant.jpg',
     observationDate: entryInput.observationDate,
     description: description.slice(0, 1500)
   };
@@ -784,6 +785,7 @@ export function addFieldPlotInState(state, plotInput) {
     name: name.slice(0, 120),
     cropId: plotInput.cropId || 'tomato',
     cropName: plotInput.cropName || 'Tomato',
+    previousCropId: plotInput.previousCropId || '',
     areaValue: Math.max(0.01, Number(plotInput.areaValue) || 1),
     areaUnit: ['acre', 'hectare', 'sqft'].includes(plotInput.areaUnit) ? plotInput.areaUnit : 'acre',
     soilType: plotInput.soilType || 'Loamy',
@@ -831,11 +833,13 @@ export function addAdoptedTreeInState(state, treeInput) {
     healthStatus: ['Thriving', 'Needs Water', 'Attention Needed'].includes(treeInput.healthStatus)
       ? treeInput.healthStatus
       : 'Thriving',
+    survivalStage: treeInput.survivalStage || 'Planted',
+    checkIns: Array.isArray(treeInput.checkIns) ? treeInput.checkIns : [],
     caregiverName: String(treeInput.caregiverName || state.settings?.displayName || 'Citizen').slice(0, 80),
     notes: String(treeInput.notes || '').trim().slice(0, 800),
     imageId: treeInput.imageId || null,
     photoUrl: treeInput.photoUrl || null,
-    fallbackImage: treeInput.fallbackImage || './images/tulsi.svg'
+    fallbackImage: treeInput.fallbackImage || './images/neem-tree.jpg'
   };
 
   return {
@@ -902,6 +906,7 @@ export function addCommunityReportInState(state, reportInput) {
     photoUrl: reportInput.photoUrl || null,
     status: 'pending',
     officerNotes: '',
+    bioControlAdvice: '',
     createdAt: new Date().toISOString()
   };
 
@@ -915,9 +920,15 @@ export function addCommunityReportInState(state, reportInput) {
 }
 
 /**
- * Agricultural Officer updates report verification status & notes.
+ * Agricultural Officer updates report verification status, notes, and optional bio-control advice.
  */
-export function updateCommunityReportStatusInState(state, reportId, status, officerNotes = '') {
+export function updateCommunityReportStatusInState(
+  state,
+  reportId,
+  status,
+  officerNotes = '',
+  bioControlAdvice = ''
+) {
   if (!['pending', 'verified', 'resolved', 'dismissed'].includes(status)) {
     throw new Error('Invalid report status.');
   }
@@ -925,9 +936,123 @@ export function updateCommunityReportStatusInState(state, reportId, status, offi
     state: {
       ...state,
       communityReports: (state.communityReports || []).map((r) =>
-        r.id === reportId ? { ...r, status, officerNotes: String(officerNotes || '').slice(0, 600) } : r
+        r.id === reportId
+          ? {
+              ...r,
+              status,
+              officerNotes: String(officerNotes || '').slice(0, 600),
+              bioControlAdvice:
+                bioControlAdvice !== undefined
+                  ? String(bioControlAdvice || '').slice(0, 600)
+                  : r.bioControlAdvice || ''
+            }
+          : r
       )
     }
+  };
+}
+
+/**
+ * Finds verified officer reports whose GPS coordinates fall within radiusKm (default 5 km).
+ */
+export function checkOutbreakProximity(state, userLat, userLon, radiusKm = 5) {
+  if (typeof userLat !== 'number' || typeof userLon !== 'number') return [];
+  return (state.communityReports || [])
+    .filter(
+      (r) =>
+        r.status === 'verified' &&
+        typeof r.latitude === 'number' &&
+        typeof r.longitude === 'number'
+    )
+    .map((r) => ({
+      ...r,
+      distanceKm: haversineKm(userLat, userLon, r.latitude, r.longitude)
+    }))
+    .filter((r) => r.distanceKm <= radiusKm)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
+/**
+ * Logs a 30/60/90-day Adopt-a-Tree survival audit check-in with optional GPS proximity verification.
+ */
+export function logTreeSurvivalCheckInInState(
+  state,
+  treeId,
+  { dateStr = getTodayLocal(), healthStatus = 'Thriving', note = '', distanceMeters = null, photoUrl = null } = {}
+) {
+  const target = (state.adoptedTrees || []).find((t) => t.id === treeId);
+  if (!target) throw new Error('Adopted tree not found.');
+
+  const daysSincePlanted = Math.max(0, diffDaysLocal(target.plantedDate, dateStr));
+  let milestone = 'Planted';
+  if (daysSincePlanted >= 90) milestone = '90-Day Verified';
+  else if (daysSincePlanted >= 60) milestone = '60-Day Verified';
+  else if (daysSincePlanted >= 30) milestone = '30-Day Verified';
+
+  const checkIn = {
+    date: dateStr,
+    daysSincePlanted,
+    healthStatus,
+    distanceMeters: typeof distanceMeters === 'number' ? Math.round(distanceMeters) : null,
+    note: String(note || 'Survival check-in logged.').slice(0, 400),
+    photoUrl: photoUrl || null
+  };
+
+  const rewardKey = `tree_survival:${treeId}:${milestone}`;
+  const hasReward = (state.rewards || []).some((r) => r.taskId === rewardKey);
+  const pointsAwarded = hasReward ? 0 : 15;
+  const nextRewards = hasReward
+    ? state.rewards
+    : [
+        ...state.rewards,
+        {
+          id: generateId('reward'),
+          taskId: rewardKey,
+          points: 15,
+          awardedAt: new Date().toISOString(),
+          reason: `${milestone}: ${target.nickname}`
+        }
+      ];
+
+  return {
+    state: {
+      ...state,
+      adoptedTrees: (state.adoptedTrees || []).map((t) =>
+        t.id === treeId
+          ? {
+              ...t,
+              healthStatus,
+              lastWateredDate: dateStr,
+              survivalStage: milestone,
+              photoUrl: photoUrl || t.photoUrl || null,
+              checkIns: [checkIn, ...(t.checkIns || [])]
+            }
+          : t
+      ),
+      rewards: nextRewards
+    },
+    milestone,
+    pointsAwarded
+  };
+}
+
+export function computeTreeSurvivalStats(state) {
+  const trees = state.adoptedTrees || [];
+  const totalTrees = trees.length;
+  if (totalTrees === 0) {
+    return { totalTrees: 0, survivingCount: 0, verified30Plus: 0, verified90Count: 0, survivalRatePct: 0 };
+  }
+  const survivingCount = trees.filter((t) => t.healthStatus !== 'Attention Needed').length;
+  const verified30Plus = trees.filter((t) =>
+    ['30-Day Verified', '60-Day Verified', '90-Day Verified'].includes(t.survivalStage)
+  ).length;
+  const verified90Count = trees.filter((t) => t.survivalStage === '90-Day Verified').length;
+  return {
+    totalTrees,
+    survivingCount,
+    verified30Plus,
+    verified90Count,
+    survivalRatePct: Math.round((survivingCount / totalTrees) * 100)
   };
 }
 

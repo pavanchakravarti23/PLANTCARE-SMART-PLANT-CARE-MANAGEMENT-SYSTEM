@@ -16,6 +16,7 @@ create table if not exists public.community_reports (
   photo_url text,
   status text not null default 'pending' check (status in ('pending', 'verified', 'resolved', 'dismissed')),
   officer_notes text,
+  bio_control_advice text,
   created_at timestamptz not null default now()
 );
 
@@ -42,6 +43,8 @@ create table if not exists public.adopted_trees (
   planted_date text not null,
   last_watered_date text not null,
   health_status text not null default 'Thriving',
+  survival_stage text not null default 'Planted (Day 1)',
+  check_ins jsonb not null default '[]'::jsonb,
   caregiver_name text not null,
   notes text,
   photo_url text,

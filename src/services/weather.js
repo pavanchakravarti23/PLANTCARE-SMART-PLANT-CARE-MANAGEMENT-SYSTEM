@@ -52,27 +52,176 @@ export function saveCachedWeather(snapshot) {
   }
 }
 
+function normalizeLocationToken(rawQuery) {
+  return String(rawQuery || '')
+    .toLowerCase()
+    .replace(/[,]+/g, ' ')
+    .replace(/\b(cross|crs|main|mn|road|rd|street|st|avenue|ave|lane|ln|stage|phase|block|sector|circle|junction|jn|near|opp|opposite|layout)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatNominatimResult(r) {
+  const addr = r.address || {};
+  const primary =
+    r.name ||
+    addr.neighbourhood ||
+    addr.suburb ||
+    addr.residential ||
+    addr.village ||
+    addr.hamlet ||
+    addr.town ||
+    addr.city ||
+    r.display_name?.split(',')[0] ||
+    'Selected Place';
+  const locality = addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || '';
+  const district = addr.state_district || addr.county || addr.city || '';
+  const state = addr.state || '';
+  const postcode = addr.postcode || '';
+  const country = addr.country || '';
+
+  const parts = [primary];
+  for (const part of [locality, district, state, postcode, country]) {
+    if (part && !parts.some((p) => p.toLowerCase() === String(part).toLowerCase())) {
+      parts.push(part);
+    }
+  }
+
+  return {
+    name: parts.slice(0, 5).join(', '),
+    displayName: r.display_name || parts.join(', '),
+    locality: locality || primary,
+    district: district || state,
+    state,
+    postcode,
+    country,
+    latitude: Number(r.lat),
+    longitude: Number(r.lon),
+    source: 'osm-nominatim'
+  };
+}
+
+async function queryNominatimSearch(qStr, limit = 8) {
+  if (!qStr) return [];
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=${limit}&q=${encodeURIComponent(
+    qStr
+  )}`;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) return [];
+  const rows = await res.json();
+  return Array.isArray(rows)
+    ? rows
+        .map(formatNominatimResult)
+        .filter((item) => Number.isFinite(item.latitude) && Number.isFinite(item.longitude))
+    : [];
+}
+
+async function queryOpenMeteoSearch(qStr) {
+  if (!qStr) return [];
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+    qStr
+  )}&count=6&language=en&format=json`;
+  const res = await fetch(url);
+  if (!res.ok) return [];
+  const json = await res.json();
+  return (json.results || []).map((r) => ({
+    name: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
+    displayName: [r.name, r.admin2, r.admin1, r.country].filter(Boolean).join(', '),
+    locality: r.name || '',
+    district: r.admin2 || r.admin1 || '',
+    state: r.admin1 || '',
+    postcode: Array.isArray(r.postcodes) ? r.postcodes[0] || '' : '',
+    country: r.country || '',
+    latitude: r.latitude,
+    longitude: r.longitude,
+    source: 'open-meteo'
+  }));
+}
+
 /**
- * Resolves a city/village/pin query via Open-Meteo Geocoding API.
+ * Resolves hyperlocal areas, streets/crosses, landmarks, pincodes (e.g. "channasandra cross 560098"),
+ * villages, and cities by combining OpenStreetMap Nominatim + Open-Meteo Geocoding with smart token fallbacks.
  */
 export async function searchWeatherLocation(query) {
   const q = String(query || '').trim();
   if (!q) return [];
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-    q
-  )}&count=6&language=en&format=json`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Location lookup failed.');
-  const json = await res.json();
-  return (json.results || []).map((r) => ({
-    name: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
-    locality: r.name || '',
-    district: r.admin2 || r.admin1 || '',
-    state: r.admin1 || '',
-    country: r.country || '',
-    latitude: r.latitude,
-    longitude: r.longitude
-  }));
+
+  const pinMatch = q.match(/\b(\d{6})\b/);
+  const pin = pinMatch ? pinMatch[1] : '';
+  const normalizedWithoutStopwords = normalizeLocationToken(q);
+  const localityOnly = normalizedWithoutStopwords.replace(/\b\d{5,6}\b/g, '').trim();
+
+  // Query Nominatim (primary for streets/crosses/areas/pincodes) & Open-Meteo (cities/towns) in parallel
+  const [nomExact, meteoPrimary] = await Promise.all([
+    queryNominatimSearch(q, 8).catch(() => []),
+    queryOpenMeteoSearch(localityOnly || q).catch(() => [])
+  ]);
+
+  let combined = [...nomExact];
+
+  // If street/cross wording was too specific (e.g. "channasandra cross 560098"), try cleaned tokens + pincode
+  if (combined.length < 3 && normalizedWithoutStopwords && normalizedWithoutStopwords !== q.toLowerCase()) {
+    const nomClean = await queryNominatimSearch(normalizedWithoutStopwords, 6).catch(() => []);
+    combined.push(...nomClean);
+  }
+
+  // If still fewer than 2 matches and a 6-digit pincode exists, try locality + postalcode / structured postal search
+  if (combined.length < 2 && pin) {
+    const pinQueries = [];
+    if (localityOnly) {
+      pinQueries.push(queryNominatimSearch(`${localityOnly}, ${pin}`, 5));
+    }
+    pinQueries.push(
+      fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&postalcode=${encodeURIComponent(
+          pin
+        )}`,
+        { headers: { Accept: 'application/json' } }
+      )
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows) => (Array.isArray(rows) ? rows.map(formatNominatimResult) : []))
+        .catch(() => [])
+    );
+    const pinResults = await Promise.all(pinQueries);
+    pinResults.forEach((arr) => combined.push(...arr));
+  }
+
+  // Fallback to pure locality on Nominatim if nothing returned with pin
+  if (combined.length === 0 && localityOnly && localityOnly !== q.toLowerCase()) {
+    const nomLocality = await queryNominatimSearch(localityOnly, 6).catch(() => []);
+    combined.push(...nomLocality);
+  }
+
+  combined.push(...meteoPrimary);
+
+  // Rank candidates by exact locality & pincode match, then deduplicate close coordinates
+  const tokens = localityOnly.split(' ').filter((w) => w.length >= 2);
+  const scored = combined.map((item) => {
+    const hay = `${item.name} ${item.displayName || ''} ${item.postcode || ''}`.toLowerCase();
+    let score = item.source === 'osm-nominatim' ? 10 : 0;
+    if (pin && item.postcode === pin) score += 25;
+    else if (pin && hay.includes(pin)) score += 18;
+    for (const tok of tokens) {
+      if (hay.includes(tok)) score += 12;
+    }
+    return { item, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+
+  const deduped = [];
+  for (const { item } of scored) {
+    if (!Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) continue;
+    const isDup = deduped.some(
+      (existing) =>
+        Math.abs(existing.latitude - item.latitude) < 0.004 &&
+        Math.abs(existing.longitude - item.longitude) < 0.004 &&
+        existing.locality.toLowerCase() === item.locality.toLowerCase()
+    );
+    if (!isDup) deduped.push(item);
+    if (deduped.length >= 8) break;
+  }
+
+  return deduped;
 }
 
 /**
@@ -132,15 +281,29 @@ export async function fetchLiveWeather({
     past7Days.reduce((sum, d) => sum + (Number(d.precipMm) || 0), 0).toFixed(1)
   );
 
-  // Extract next 3 hours rain probability from hourly arrays (past 7 days = 168 hours)
+  // Extract next 24 hours for Safe-Spraying Window Strip
   const hourlyTimes = data.hourly?.time || [];
   const nowIsoPrefix = new Date().toISOString().slice(0, 13);
   let nextIdx = hourlyTimes.findIndex((t) => String(t).slice(0, 13) >= nowIsoPrefix);
-  if (nextIdx < 0) nextIdx = Math.max(0, hourlyTimes.length - 4);
+  if (nextIdx < 0) nextIdx = Math.max(0, hourlyTimes.length - 24);
   const next3hRainProbPct = Math.max(
     0,
     ...(data.hourly?.precipitation_probability?.slice(nextIdx, nextIdx + 3) || [0])
   );
+
+  const hourly24h = hourlyTimes.slice(nextIdx, nextIdx + 24).map((iso, offset) => {
+    const idx = nextIdx + offset;
+    const tempC = data.hourly?.temperature_2m?.[idx] ?? 25;
+    const windKmh = data.hourly?.wind_speed_10m?.[idx] ?? 0;
+    const rainProbPct = data.hourly?.precipitation_probability?.[idx] ?? 0;
+    return {
+      hourIso: iso,
+      timeLabel: String(iso).slice(11, 16),
+      tempC,
+      windKmh,
+      rainProbPct
+    };
+  });
 
   const snapshot = {
     locationName,
@@ -151,6 +314,8 @@ export async function fetchLiveWeather({
     fromCache: false,
     past7Days,
     past7DaysRainMm,
+    hourly24h,
+    hourlySprayTimeline: computeHourlySprayTimeline(hourly24h),
     current: {
       temperatureC: data.current?.temperature_2m ?? null,
       humidityPct: data.current?.relative_humidity_2m ?? null,
@@ -165,6 +330,29 @@ export async function fetchLiveWeather({
 
   saveCachedWeather(snapshot);
   return snapshot;
+}
+
+/**
+ * Classifies each of the next 24 hours into SAFE / CAUTION (Wind or Heat) / HOLD (Rain)
+ * so farmers can plan foliar or organic spraying at a glance.
+ */
+export function computeHourlySprayTimeline(hourly24h = []) {
+  return hourly24h.map((slot) => {
+    const rain = Number(slot.rainProbPct ?? 0);
+    const wind = Number(slot.windKmh ?? 0);
+    const temp = Number(slot.tempC ?? 25);
+
+    if (rain >= 30) {
+      return { ...slot, status: 'HOLD_RAIN', tone: 'danger', shortLabel: 'Rain' };
+    }
+    if (wind >= 12) {
+      return { ...slot, status: 'HOLD_WIND', tone: 'warning', shortLabel: 'Wind' };
+    }
+    if (temp >= 32) {
+      return { ...slot, status: 'HOLD_HEAT', tone: 'warning', shortLabel: 'Heat' };
+    }
+    return { ...slot, status: 'SAFE', tone: 'success', shortLabel: 'Safe' };
+  });
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 } from '../services/supabaseClient.js';
 import { getTodayLocal } from '../utils/dateUtils.js';
 import { downloadJsonFile, escapeHtml } from '../utils/helpers.js';
+import { SUPPORTED_LANGUAGES } from '../utils/i18n.js';
 import { confirmDialog, iconSpan, mountIcons, showToast } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
 
@@ -62,6 +63,17 @@ export function renderSettingsView(container) {
             </div>
 
             <div class="form-group">
+              <label class="form-label" for="set-language">Display & Voice Language</label>
+              <select class="form-control" id="set-language" name="language">
+                ${SUPPORTED_LANGUAGES.map(
+                  (l) => `<option value="${escapeHtml(l.code)}" ${
+                    (settings.language || 'en') === l.code ? 'selected' : ''
+                  }>${escapeHtml(l.label)}</option>`
+                ).join('')}
+              </select>
+            </div>
+
+            <div class="form-group">
               <label class="form-label" for="set-date-format">Date Format</label>
               <select class="form-control" id="set-date-format" name="dateFormat">
                 <option value="DD MMM YYYY" ${
@@ -91,6 +103,14 @@ export function renderSettingsView(container) {
                 <option value="true" ${settings.notificationsEnabled ? 'selected' : ''}>Browser + In-app alerts</option>
               </select>
               <span class="form-hint">Permission status: <strong>${escapeHtml(notifPermission)}</strong></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="set-particles-enabled">Interactive Botanical Ambience</label>
+              <select class="form-control" id="set-particles-enabled" name="particlesEnabled">
+                <option value="true" ${settings.particlesEnabled !== false ? 'selected' : ''}>Subtle Floating Leaves & Flowers (On)</option>
+                <option value="false" ${settings.particlesEnabled === false ? 'selected' : ''}>Minimal Static Surface (Off)</option>
+              </select>
             </div>
 
             <div class="form-group full-width">
@@ -257,9 +277,11 @@ export function renderSettingsView(container) {
     const displayName = form.displayName.value.trim() || 'Gardener';
     const role = form.role.value;
     const theme = form.theme.value;
+    const language = form.language?.value || 'en';
     const dateFormat = form.dateFormat.value;
     const timeFormat = form.timeFormat.value;
     const dataGovApiKey = form.dataGovApiKey.value.trim();
+    const particlesEnabled = form.particlesEnabled?.value !== 'false';
     let notificationsEnabled = form.notificationsEnabled.value === 'true';
 
     if (notificationsEnabled && NotificationService.isSupported() && NotificationService.getPermission() === 'default') {
@@ -271,6 +293,8 @@ export function renderSettingsView(container) {
       displayName,
       role,
       theme,
+      language,
+      particlesEnabled,
       dataGovApiKey,
       notificationsEnabled,
       preferences: { dateFormat, timeFormat }

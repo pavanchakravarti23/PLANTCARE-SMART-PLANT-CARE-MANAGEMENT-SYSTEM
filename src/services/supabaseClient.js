@@ -178,6 +178,7 @@ export const RealtimeSyncService = {
         photo_url: report.photoUrl || null,
         status: report.status,
         officer_notes: report.officerNotes || null,
+        bio_control_advice: report.bioControlAdvice || null,
         created_at: report.createdAt
       });
       if (error) return { synced: false, error: error.message };
@@ -222,6 +223,8 @@ export const RealtimeSyncService = {
         planted_date: tree.plantedDate,
         last_watered_date: tree.lastWateredDate,
         health_status: tree.healthStatus,
+        survival_stage: tree.survivalStage || 'Planted (Day 1)',
+        check_ins: Array.isArray(tree.checkIns) ? tree.checkIns : [],
         caregiver_name: tree.caregiverName,
         notes: tree.notes || '',
         photo_url: tree.photoUrl || null
@@ -280,6 +283,7 @@ export const RealtimeSyncService = {
           photoUrl: r.photo_url || null,
           status: r.status,
           officerNotes: r.officer_notes || '',
+          bioControlAdvice: r.bio_control_advice || '',
           createdAt: r.created_at
         })),
         advisories: (advRes.data || []).map((a) => ({
@@ -302,10 +306,12 @@ export const RealtimeSyncService = {
           plantedDate: tr.planted_date,
           lastWateredDate: tr.last_watered_date,
           healthStatus: tr.health_status,
+          survivalStage: tr.survival_stage || 'Planted (Day 1)',
+          checkIns: Array.isArray(tr.check_ins) ? tr.check_ins : [],
           caregiverName: tr.caregiver_name,
           notes: tr.notes || '',
           photoUrl: tr.photo_url || null,
-          fallbackImage: './images/tulsi.svg'
+          fallbackImage: './images/neem-tree.jpg'
         })),
         mandiPrices: (mandiRes.data || []).map((m) => ({
           id: m.id,
