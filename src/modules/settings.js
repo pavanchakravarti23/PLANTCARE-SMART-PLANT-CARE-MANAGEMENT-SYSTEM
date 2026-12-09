@@ -15,6 +15,7 @@ import { downloadJsonFile, escapeHtml } from '../utils/helpers.js';
 import { SUPPORTED_LANGUAGES } from '../utils/i18n.js';
 import { confirmDialog, iconSpan, mountIcons, showToast } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
+import { openShareQrModal } from './shareModal.js';
 
 export function renderSettingsView(container) {
   const state = store.getState();
@@ -119,6 +120,16 @@ export function renderSettingsView(container) {
                 <span>${escapeHtml(settings.weatherLocation?.name || 'Not set')}</span>
                 <button class="btn btn-secondary btn-sm" type="button" id="set-open-location">
                   ${iconSpan('map-pin')} Change Location
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group full-width">
+              <label class="form-label">Public Share Link &amp; Scannable QR Code</label>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-subtle);">
+                <span class="muted-text" style="font-size:0.84rem;">Open interactive QR code, copy share link, or download QR PNG for demos.</span>
+                <button class="btn btn-secondary btn-sm" type="button" id="set-open-share-qr">
+                  ${iconSpan('qr-code')} Show QR Code
                 </button>
               </div>
             </div>
@@ -270,6 +281,7 @@ export function renderSettingsView(container) {
   mountIcons(container);
 
   container.querySelector('#set-open-location')?.addEventListener('click', () => openLocationSetupModal());
+  container.querySelector('#set-open-share-qr')?.addEventListener('click', () => openShareQrModal());
 
   const form = container.querySelector('#settings-form');
   form?.addEventListener('submit', async (e) => {

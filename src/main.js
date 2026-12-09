@@ -13,6 +13,7 @@ import { renderGrowthDiaryView } from './modules/growth.js';
 import { destroyInsightsCharts, renderInsightsView } from './modules/insights.js';
 import { openLocationSetupModal } from './modules/locationModal.js';
 import { openPlantFormModal, openTaskFormModal } from './modules/modals.js';
+import { openShareQrModal } from './modules/shareModal.js';
 import { renderPlantsView } from './modules/plants.js';
 import { renderRecommendationsView } from './modules/recommendations.js';
 import { renderRemindersView } from './modules/reminders.js';
@@ -258,6 +259,7 @@ function initApp() {
   document.getElementById('sidebar-close-btn')?.addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
 
+  document.getElementById('topbar-qr-btn')?.addEventListener('click', () => openShareQrModal());
   document.getElementById('topbar-location-btn')?.addEventListener('click', () => openLocationSetupModal());
   document.getElementById('topbar-add-plant-btn')?.addEventListener('click', () => openPlantFormModal());
   document.getElementById('topbar-schedule-btn')?.addEventListener('click', () => openTaskFormModal());
