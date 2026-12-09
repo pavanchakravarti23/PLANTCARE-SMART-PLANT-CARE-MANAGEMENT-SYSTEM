@@ -112,9 +112,78 @@ async function fetchNominatimNearbyFallback(latitude, longitude) {
   return results.sort((a, b) => a.distanceKm - b.distanceKm).slice(0, 20);
 }
 
+function formatOsrStep(step) {
+  const maneuver = step.maneuver || {};
+  const type = maneuver.type || 'continue';
+  const mod = maneuver.modifier ? ` ${maneuver.modifier}` : '';
+  const road = step.name ? ` onto ${step.name}` : '';
+  const distM = Math.round(step.distance || 0);
+  const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)} km` : `${distM} m`;
+
+  if (type === 'depart') return `Start${mod}${road} (${distLabel})`;
+  if (type === 'arrive') return 'Arrive at destination';
+  if (type === 'turn') return `Turn${mod}${road} (${distLabel})`;
+  if (type === 'roundabout' || type === 'rotary') return `Take roundabout${road} (${distLabel})`;
+  if (type === 'merge') return `Merge${mod}${road} (${distLabel})`;
+  return `Continue${mod}${road} (${distLabel})`;
+}
+
+/**
+ * Computes real road driving/walking route geometry & turn-by-turn steps via OSRM
+ * directly inside the PlantCare map (no external Google Maps redirect).
+ */
+export async function fetchInMapDirections(fromLat, fromLon, toLat, toLon) {
+  const fallbackDistKm = haversineKm(fromLat, fromLon, toLat, toLon);
+  const fallback = {
+    coordinates: [
+      [fromLat, fromLon],
+      [toLat, toLon]
+    ],
+    distanceKm: fallbackDistKm,
+    durationMin: Math.max(1, Math.round(fallbackDistKm * 2.5)),
+    steps: [`Follow direct bearing (${fallbackDistKm} km) to destination.`],
+    mode: 'direct'
+  };
+
+  if (
+    !Number.isFinite(fromLat) ||
+    !Number.isFinite(fromLon) ||
+    !Number.isFinite(toLat) ||
+    !Number.isFinite(toLon)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true`;
+    const res = await fetch(url);
+    if (!res.ok) return fallback;
+    const json = await res.json();
+    const route = json?.routes?.[0];
+    const coords = route?.geometry?.coordinates;
+    if (!route || !Array.isArray(coords) || coords.length < 2) return fallback;
+
+    const latLngs = coords.map(([lon, lat]) => [lat, lon]);
+    const steps = (route.legs || [])
+      .flatMap((leg) => leg.steps || [])
+      .map(formatOsrStep)
+      .slice(0, 20);
+
+    return {
+      coordinates: latLngs,
+      distanceKm: Number((route.distance / 1000).toFixed(2)),
+      durationMin: Math.max(1, Math.round(route.duration / 60)),
+      steps: steps.length > 0 ? steps : fallback.steps,
+      mode: 'osrm'
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export async function fetchNearbyAgriServices(latitude, longitude, radiusMeters = 10000) {
   const query = `
-    [out:json][timeout:10];
+    [out:json][timeout:5];
     (
       node["shop"~"garden_centre|agrarian|farm"](around:${radiusMeters},${latitude},${longitude});
       way["shop"~"garden_centre|agrarian|farm"](around:${radiusMeters},${latitude},${longitude});
@@ -129,17 +198,21 @@ export async function fetchNearbyAgriServices(latitude, longitude, radiusMeters 
   let json = null;
   for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: `data=${encodeURIComponent(query)}`
+        body: `data=${encodeURIComponent(query)}`,
+        ...(controller ? { signal: controller.signal } : {})
       });
+      if (timer) clearTimeout(timer);
       if (res.ok) {
         json = await res.json();
         break;
       }
     } catch {
-      // try next mirror
+      // try next mirror or quick fallback
     }
   }
 

@@ -72,6 +72,7 @@ import {
 } from 'lucide';
 import { store } from '../services/store.js';
 import { escapeHtml } from './helpers.js';
+import { translateElementTree } from './i18n.js';
 
 const APP_ICONS = {
   AlarmClock,
@@ -211,12 +212,14 @@ export function openModal(title, bodyHtml, onMount = null) {
   bodyEl.innerHTML = bodyHtml;
   root.hidden = false;
   mountIcons(root);
+  translateElementTree(root, store.getState().settings?.language || 'en');
 
   if (typeof onMount === 'function') {
     const cleanup = onMount(bodyEl);
     if (typeof cleanup === 'function') {
       activeModalCleanup = cleanup;
     }
+    translateElementTree(root, store.getState().settings?.language || 'en');
   }
 }
 

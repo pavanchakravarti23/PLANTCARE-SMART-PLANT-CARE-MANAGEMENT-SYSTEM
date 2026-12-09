@@ -1227,3 +1227,28 @@ textarea.form-control {
   color: var(--danger);
   background: #FFF5F5;
 }
+
+/* In-map Leaflet directions panel */
+.directions-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #C8DEC8;
+  background: #F4F9F4;
+  font-size: 0.82rem;
+}
+
+.directions-steps {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 170px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.directions-step-item {
+  color: var(--charcoal);
+  line-height: 1.35;
+}

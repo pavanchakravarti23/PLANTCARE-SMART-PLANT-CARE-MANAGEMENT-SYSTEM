@@ -68,8 +68,9 @@
 - Live weather location search / GPS lookup, PWA App Install control, and Supabase Realtime cloud sync credentials.
 
 ## 10. Field & Community Hub (`src/modules/community.js`, `src/services/weather.js`, `src/data/agriKnowledgeBase.js`)
-- **Citizen / Farmer / Agricultural Officer** live workspace switcher and **Multilingual (`EN` / `HI` / `KN`) UI & Web Speech voice-to-text** reporting (`src/utils/i18n.js`).
-- **5 km Geo-Fenced Outbreak Risk Circle & Alert Banner:** Agricultural Officer verification automatically draws a `5 km` Leaflet quarantine ring around verified outbreaks and displays a distance-sorted proximity alert on user dashboards inside the radius.
+- **Citizen / Farmer / Agricultural Officer** live workspace switcher and **Full-App Multilingual (`EN` / `HI` / `KN`) UI & Web Speech voice-to-text** reporting (`src/utils/i18n.js`, translating navigation, dashboard, cards, modals, buttons, and dropdown options while preserving untranslatable technical/scientific terms in English).
+- **Hyperlocal Area, Cross & Pincode Geocoding:** Combines OpenStreetMap Nominatim + Open-Meteo Geocoding with smart token/postcode fallbacks so street, area, and PIN queries (e.g., `"channasandra cross 560098"`) resolve to exact coordinates.
+- **5 km Geo-Fenced Outbreak Risk Circle & In-Map OSRM Turn-by-Turn Directions:** Agricultural Officer verification draws a `5 km` Leaflet quarantine ring and dashboard proximity alert; clicking **Directions** on nearby services or map pins plots the live road route (`OSRM`) and turn-by-turn steps directly inside the embedded Leaflet map without leaving PlantCare.
 - **24-Hour Safe-Spraying Forecast Strip:** Hour-by-hour Open-Meteo `hourly24h` suitability timeline (`Safe`, `Wind`, `Heat`, `Rain`) to avoid chemical spray drift or wash-off.
 - **Crop Rotation & Soil Recovery Advisor:** Detects consecutive same-family plantings (e.g., `Solanaceae` after `Solanaceae`) and recommends nitrogen-fixing legume rotations (`Chickpea`, `Groundnut`).
 - **Adopt-a-Tree 90-Day Survival Audit & Civic Survival Score:** Logs `30-Day`, `60-Day`, and `90-Day Verified` health check-ins with GPS distance check and `+15` deduplicated reward points, aggregated in Impact & Insights.

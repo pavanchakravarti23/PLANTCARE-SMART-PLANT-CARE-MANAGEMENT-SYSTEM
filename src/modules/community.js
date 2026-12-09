@@ -18,12 +18,12 @@ import {
   recommendNextRotationCrop
 } from '../data/agriKnowledgeBase.js';
 import { computeCropFinancials, computeTreeSurvivalStats } from '../services/engine.js';
-import { haversineKm } from '../services/nearbyServices.js';
+import { fetchInMapDirections, haversineKm } from '../services/nearbyServices.js';
 import { store } from '../services/store.js';
 import { computeSmartIrrigationAdvice } from '../services/weather.js';
 import { formatDisplayDate, getTodayLocal } from '../utils/dateUtils.js';
 import { escapeHtml, validateImageFile } from '../utils/helpers.js';
-import { startVoiceDictation, t } from '../utils/i18n.js';
+import { startVoiceDictation, t, translateElementTree } from '../utils/i18n.js';
 import { closeModal, iconSpan, mountIcons, openModal, showToast } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
 
@@ -34,12 +34,85 @@ const communityUiState = {
 };
 
 let activeLeafletMap = null;
+let activeRouteLayer = null;
 
 export function destroyCommunityMap() {
+  if (activeRouteLayer) {
+    activeRouteLayer.remove();
+    activeRouteLayer = null;
+  }
   if (activeLeafletMap) {
     activeLeafletMap.remove();
     activeLeafletMap = null;
   }
+}
+
+async function plotInMapRoute(container, state, target) {
+  const loc = state.settings?.weatherLocation || { latitude: 12.9716, longitude: 77.5946, name: 'Your Location' };
+  const panel = container.querySelector('#inmap-directions-panel');
+  if (!panel) return;
+
+  panel.hidden = false;
+  panel.innerHTML = `<span class="muted-text">Calculating in-map route to <strong>${escapeHtml(
+    target.name
+  )}</strong>...</span>`;
+
+  const route = await fetchInMapDirections(loc.latitude, loc.longitude, target.latitude, target.longitude);
+
+  if (activeLeafletMap && typeof L !== 'undefined') {
+    if (activeRouteLayer) {
+      activeRouteLayer.remove();
+      activeRouteLayer = null;
+    }
+    const line = L.polyline(route.coordinates, {
+      color: '#244C3A',
+      weight: 5,
+      opacity: 0.92,
+      dashArray: route.mode === 'direct' ? '7 6' : null
+    });
+    const destMarker = L.circleMarker([target.latitude, target.longitude], {
+      radius: 10,
+      color: '#0F766E',
+      fillColor: '#14B8A6',
+      fillOpacity: 0.95
+    }).bindPopup(`<strong>Destination: ${escapeHtml(target.name)}</strong><br/>${route.distanceKm} km (~${route.durationMin} min)`);
+
+    activeRouteLayer = L.layerGroup([line, destMarker]).addTo(activeLeafletMap);
+    try {
+      activeLeafletMap.fitBounds(line.getBounds(), { padding: [36, 36] });
+      destMarker.openPopup();
+    } catch {
+      // ignore in headless test DOM
+    }
+  }
+
+  panel.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <div>
+        <strong>In-Map Route: ${escapeHtml(target.name)}</strong>
+        <div class="muted-text" style="font-size:0.78rem;">
+          ${route.distanceKm} km · ~${route.durationMin} min (${
+            route.mode === 'osrm' ? 'Road Route via OSM/OSRM' : 'Direct Line Route'
+          })
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" type="button" id="clear-inmap-route">Clear Route</button>
+    </div>
+    <ol class="directions-steps">
+      ${route.steps.map((s) => `<li class="directions-step-item">${escapeHtml(s)}</li>`).join('')}
+    </ol>
+  `;
+
+  panel.querySelector('#clear-inmap-route')?.addEventListener('click', () => {
+    if (activeRouteLayer) {
+      activeRouteLayer.remove();
+      activeRouteLayer = null;
+    }
+    panel.hidden = true;
+    panel.innerHTML = '';
+  });
+
+  translateElementTree(panel, state.settings?.language || 'en');
 }
 
 export function renderCommunityView(container) {
@@ -155,6 +228,14 @@ export function renderCommunityView(container) {
     container.querySelector('#comm-scan-services')?.addEventListener('click', async () => {
       await store.refreshNearbyServices();
       showToast('Updated nearby nurseries & agri offices from OpenStreetMap.', 'success');
+    });
+    container.querySelectorAll('[data-inmap-dir-lat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lat = Number(btn.getAttribute('data-inmap-dir-lat'));
+        const lon = Number(btn.getAttribute('data-inmap-dir-lon'));
+        const name = btn.getAttribute('data-inmap-dir-name') || 'Destination';
+        plotInMapRoute(container, state, { latitude: lat, longitude: lon, name });
+      });
     });
   }
 
@@ -305,6 +386,7 @@ function renderMapAndServicesHtml(state) {
           <span><strong>Green:</strong> Adopted Trees</span>
           <span><strong>Teal:</strong> Nearby Nurseries & Agri Offices</span>
         </div>
+        <div id="inmap-directions-panel" class="directions-panel" hidden></div>
       </section>
 
       <section class="card">
@@ -336,12 +418,15 @@ function renderMapAndServicesHtml(state) {
                               <span>${escapeHtml(s.address)}</span>
                             </div>
                           </div>
-                          <a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer"
-                            href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                              `${s.latitude},${s.longitude}`
-                            )}">
-                            Directions
-                          </a>
+                          <button
+                            class="btn btn-secondary btn-sm"
+                            type="button"
+                            data-inmap-dir-lat="${s.latitude}"
+                            data-inmap-dir-lon="${s.longitude}"
+                            data-inmap-dir-name="${escapeHtml(s.name)}"
+                          >
+                            ${iconSpan('compass')} Directions
+                          </button>
                         </div>
                       `
                       )
@@ -394,7 +479,9 @@ function mountLeafletMap(container, state) {
           .bindPopup(
             `<strong>Tree: ${escapeHtml(tree.nickname)}</strong><br/>${escapeHtml(tree.species)}<br/>Status: ${escapeHtml(
               tree.healthStatus
-            )}`
+            )}<br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" data-popup-route-lat="${tree.latitude}" data-popup-route-lon="${tree.longitude}" data-popup-route-name="${escapeHtml(
+              tree.nickname
+            )}">Route on Map</button>`
           );
       }
     }
@@ -429,10 +516,25 @@ function mountLeafletMap(container, state) {
           .bindPopup(
             `<strong>Report: ${escapeHtml(rep.cropOrPlant)}</strong><br/>Status: ${escapeHtml(
               rep.status
-            )} · ${escapeHtml(rep.locationWard)}<br/>${escapeHtml(rep.description.slice(0, 120))}`
+            )} · ${escapeHtml(rep.locationWard)}<br/>${escapeHtml(
+              rep.description.slice(0, 120)
+            )}<br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" data-popup-route-lat="${rep.latitude}" data-popup-route-lon="${rep.longitude}" data-popup-route-name="${escapeHtml(
+              `${rep.cropOrPlant} (${rep.locationWard})`
+            )}">Route on Map</button>`
           );
       }
     }
+
+    activeLeafletMap.on('popupopen', (evt) => {
+      const popupEl = evt.popup?.getElement?.();
+      const routeBtn = popupEl?.querySelector('[data-popup-route-lat]');
+      routeBtn?.addEventListener('click', () => {
+        const lat = Number(routeBtn.getAttribute('data-popup-route-lat'));
+        const lon = Number(routeBtn.getAttribute('data-popup-route-lon'));
+        const name = routeBtn.getAttribute('data-popup-route-name') || 'Destination';
+        plotInMapRoute(container, state, { latitude: lat, longitude: lon, name });
+      });
+    });
 
     // Nearby Overpass agri POIs
     for (const svc of store.nearbyServices || []) {

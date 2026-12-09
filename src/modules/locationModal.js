@@ -36,10 +36,10 @@ export function openLocationSetupModal({ required = false } = {}) {
         </div>
 
         <form id="loc-search-form">
-          <label class="form-label" for="loc-query-input">Or Search Village, City, or District</label>
+          <label class="form-label" for="loc-query-input">Or Search Area, Cross, Landmark, Pincode, or City</label>
           <div style="display:flex; gap:8px; margin-top:6px;">
             <input class="form-control" id="loc-query-input" type="text" required
-              placeholder="e.g., Kolar, Mysuru, Nashik, Ludhiana, Bengaluru..."
+              placeholder="e.g., Channasandra Cross 560098, Koramangala, Kolar..."
               value="${escapeHtml(currentLoc?.name || '')}" />
             <button class="btn btn-secondary" type="submit" id="loc-search-btn">Search</button>
           </div>
@@ -107,7 +107,7 @@ export function openLocationSetupModal({ required = false } = {}) {
             errEl.textContent = 'Location permission denied. Please search your city or village below.';
             errEl.hidden = false;
           },
-          { timeout: 10000 }
+          { timeout: 10000, enableHighAccuracy: true }
         );
       });
 
@@ -116,11 +116,11 @@ export function openLocationSetupModal({ required = false } = {}) {
         errEl.hidden = true;
         const query = bodyEl.querySelector('#loc-query-input')?.value.trim();
         if (!query) return;
-        resultsBox.innerHTML = '<span class="muted-text">Searching live locations...</span>';
+        resultsBox.innerHTML = '<span class="muted-text">Searching hyperlocal OpenStreetMap & geo coordinates...</span>';
         try {
           const matches = await searchWeatherLocation(query);
           if (matches.length === 0) {
-            resultsBox.innerHTML = '<span class="muted-text">No matching locations found. Try a nearby town or city.</span>';
+            resultsBox.innerHTML = '<span class="muted-text">No matching locations found. Try adding your city or 6-digit pincode.</span>';
             return;
           }
           resultsBox.innerHTML = matches
@@ -129,7 +129,11 @@ export function openLocationSetupModal({ required = false } = {}) {
               <button type="button" class="task-row" style="text-align:left; width:100%;" data-pick-city="${idx}">
                 <div class="task-row-main">
                   <div class="task-row-title">${escapeHtml(m.name)}</div>
-                  <div class="task-row-sub">Lat ${m.latitude.toFixed(3)}, Lon ${m.longitude.toFixed(3)}</div>
+                  <div class="task-row-sub">${
+                    m.displayName && m.displayName !== m.name
+                      ? `${escapeHtml(m.displayName.slice(0, 80))} · `
+                      : ''
+                  }Lat ${m.latitude.toFixed(5)}, Lon ${m.longitude.toFixed(5)}</div>
                 </div>
                 <span class="badge badge-upcoming">Select</span>
               </button>

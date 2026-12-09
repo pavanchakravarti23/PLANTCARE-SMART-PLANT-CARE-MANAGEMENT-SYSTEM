@@ -12,6 +12,7 @@ import { renderRewardsView } from '../src/modules/rewards.js';
 import { renderCalendarView } from '../src/modules/scheduler.js';
 import { renderSettingsView } from '../src/modules/settings.js';
 import { store } from '../src/services/store.js';
+import { translateElementTree } from '../src/utils/i18n.js';
 
 function loadAppShellDom() {
   const htmlPath = path.resolve(process.cwd(), 'index.html');
@@ -174,5 +175,49 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
     main.querySelector('[data-comm-tab="reports"]')?.click();
     expect(main.querySelector('#report-archive-search')).not.toBeNull();
     expect(main.querySelector('[data-promote-advisory]')).not.toBeNull();
+  });
+
+  it('plots in-map directions without external Google Maps redirect and translates full DOM cleanly', async () => {
+    await store.loadDemoData();
+    const main = document.getElementById('main-content');
+    const navigate = () => {};
+
+    // Seed nearby service & inspect map tab
+    store.nearbyLoading = false;
+    store.nearbyError = null;
+    store.nearbyServices = [
+      {
+        id: 'svc-1',
+        name: 'Lalbagh Nursery & Seeds',
+        category: 'Plant Nursery / Garden Centre',
+        address: 'Channasandra Main, 560098',
+        latitude: 12.915,
+        longitude: 77.535,
+        distanceKm: 1.8
+      }
+    ];
+    store.nearbyAttempted = true;
+
+    store.setRole('citizen');
+    renderCommunityView(main, { navigate });
+    main.querySelector('[data-comm-tab="map"]')?.click();
+    expect(main.querySelectorAll('a[href*="google.com/maps"]')).toHaveLength(0);
+    const dirBtn = main.querySelector('[data-inmap-dir-lat]');
+    expect(dirBtn).not.toBeNull();
+    dirBtn.click();
+    // Allow async OSRM/fallback resolution microtask
+    await new Promise((r) => setTimeout(r, 30));
+    const panel = main.querySelector('#inmap-directions-panel');
+    expect(panel.hidden).toBe(false);
+    expect(panel.textContent).toContain('Lalbagh Nursery & Seeds');
+
+    // Full DOM translation across My Plants (including dropdown options + scientific preservation)
+    renderPlantsView(main, { navigate });
+    translateElementTree(main, 'kn');
+    expect(main.textContent).toContain('ಎಲ್ಲಾ ವರ್ಗಗಳು');
+    expect(main.textContent).toContain('ಒಳಾಂಗಣ ಸಸಿಗಳು');
+    translateElementTree(main, 'en');
+    expect(main.textContent).toContain('All Categories');
+    expect(main.textContent).toContain('Indoor plants');
   });
 });

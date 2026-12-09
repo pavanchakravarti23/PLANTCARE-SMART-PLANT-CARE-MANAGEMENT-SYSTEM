@@ -22,7 +22,7 @@ import { renderSettingsView } from './modules/settings.js';
 import { store } from './services/store.js';
 import { isCloudConfigured } from './services/supabaseClient.js';
 import { formatLongHeaderDate } from './utils/dateUtils.js';
-import { t } from './utils/i18n.js';
+import { t, translateElementTree } from './utils/i18n.js';
 import { closeModal, mountIcons, showToast } from './utils/ui.js';
 
 const ROUTE_TITLES = {
@@ -151,6 +151,8 @@ function syncChrome() {
   if (offlineBanner) {
     offlineBanner.hidden = store.isOnline;
   }
+
+  translateElementTree(document.body, activeLang);
 }
 
 function renderCurrentView() {
@@ -196,6 +198,8 @@ function renderCurrentView() {
       renderDashboard(container, ctx);
       break;
   }
+
+  translateElementTree(container, store.getState().settings?.language || 'en');
 }
 
 function clearLegacyOfflineWorkers() {
@@ -287,6 +291,29 @@ function initApp() {
   renderCurrentView();
   store.refreshWeather(false);
   store.triggerStartupNotificationCheck();
+
+  if (typeof MutationObserver !== 'undefined') {
+    let translating = false;
+    const obs = new MutationObserver((mutations) => {
+      if (translating) return;
+      const lang = store.getState().settings?.language || 'en';
+      if (lang === 'en') return;
+      translating = true;
+      try {
+        for (const m of mutations) {
+          if (m.target && m.target.nodeType === 1) {
+            translateElementTree(m.target, lang);
+          }
+        }
+      } finally {
+        translating = false;
+      }
+    });
+    const mainEl = document.getElementById('main-content');
+    const modalEl = document.getElementById('modal-body');
+    if (mainEl) obs.observe(mainEl, { childList: true, subtree: true });
+    if (modalEl) obs.observe(modalEl, { childList: true, subtree: true });
+  }
 
   if (store.needsLocationSetup()) {
     openLocationSetupModal({ required: true });

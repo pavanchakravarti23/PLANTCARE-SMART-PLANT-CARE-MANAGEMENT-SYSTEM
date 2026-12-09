@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   calculateNpkDosage,
   evaluateSymptomTriage,
@@ -20,14 +20,15 @@ import {
   recordWaterSavedInState,
   updateCommunityReportStatusInState
 } from '../src/services/engine.js';
-import { haversineKm } from '../src/services/nearbyServices.js';
+import { fetchInMapDirections, haversineKm } from '../src/services/nearbyServices.js';
 import { createEmptyState, validateAndNormalizeState } from '../src/services/storage.js';
 import {
   computeHourlySprayTimeline,
   computeSafeSprayWindow,
-  computeSmartIrrigationAdvice
+  computeSmartIrrigationAdvice,
+  searchWeatherLocation
 } from '../src/services/weather.js';
-import { SUPPORTED_LANGUAGES, t } from '../src/utils/i18n.js';
+import { SUPPORTED_LANGUAGES, t, translatePhrase } from '../src/utils/i18n.js';
 
 describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financials, Haversine & 3-Role Workflows', () => {
   it('computes Rain-Guard hold and observed 7-day rain hold accurately', () => {
@@ -288,9 +289,87 @@ describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financia
     expect(stats.verified90Count).toBe(1);
     expect(stats.survivalRatePct).toBe(100);
 
-    // 5. Multilingual EN/HI/KN helper
+    // 5. Multilingual EN/HI/KN helper & selective English preservation
     expect(SUPPORTED_LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi', 'kn']);
     expect(t('nav_dashboard', 'hi')).not.toBe('Dashboard');
     expect(t('nav_dashboard', 'kn')).not.toBe('Dashboard');
+    expect(translatePhrase('Indoor plants', 'hi')).toBe('इनडोर पौधे');
+    expect(translatePhrase('Indoor plants', 'kn')).toBe('ಒಳಾಂಗಣ ಸಸಿಗಳು');
+    expect(translatePhrase('Ocimum tenuiflorum', 'kn')).toBe('Ocimum tenuiflorum');
+    expect(translatePhrase('560098', 'hi')).toBe('560098');
+  });
+
+  it('resolves hyperlocal area+pincode searches like "channasandra cross 560098" and computes OSRM in-map routes', async () => {
+    const origFetch = global.fetch;
+    global.fetch = vi.fn(async (url) => {
+      const sUrl = String(url);
+      if (sUrl.includes('nominatim.openstreetmap.org') && sUrl.includes('channasandra%20560098')) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              name: 'Channasandra',
+              display_name: 'Channasandra, Rajarajeshwari Nagar, Bengaluru, Karnataka, 560098, India',
+              lat: '12.9052',
+              lon: '77.5238',
+              address: {
+                suburb: 'Channasandra',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postcode: '560098',
+                country: 'India'
+              }
+            }
+          ]
+        };
+      }
+      if (sUrl.includes('router.project-osrm.org')) {
+        return {
+          ok: true,
+          json: async () => ({
+            routes: [
+              {
+                distance: 2450,
+                duration: 360,
+                geometry: {
+                  coordinates: [
+                    [77.5238, 12.9052],
+                    [77.5301, 12.912],
+                    [77.5365, 12.9188]
+                  ]
+                },
+                legs: [
+                  {
+                    steps: [
+                      { distance: 800, name: 'Dr. Vishnuvardhan Road', maneuver: { type: 'depart', modifier: 'east' } },
+                      { distance: 1650, name: 'Uttarahalli Main Road', maneuver: { type: 'turn', modifier: 'left' } },
+                      { distance: 0, name: '', maneuver: { type: 'arrive' } }
+                    ]
+                  }
+                ]
+              }
+            ]
+          })
+        };
+      }
+      return { ok: true, json: async () => [] };
+    });
+
+    try {
+      const results = await searchWeatherLocation('channasandra cross 560098');
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].name).toContain('Channasandra');
+      expect(results[0].postcode).toBe('560098');
+      expect(results[0].latitude).toBeCloseTo(12.9052, 3);
+
+      const route = await fetchInMapDirections(12.9052, 77.5238, 12.9188, 77.5365);
+      expect(route.mode).toBe('osrm');
+      expect(route.distanceKm).toBe(2.45);
+      expect(route.durationMin).toBe(6);
+      expect(route.coordinates[0]).toEqual([12.9052, 77.5238]);
+      expect(route.steps[1]).toContain('Turn left onto Uttarahalli Main Road');
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 });
