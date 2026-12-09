@@ -291,7 +291,7 @@ export async function hydrateAsyncImages(root) {
   await Promise.all(
     imgs.map(async (img) => {
       const imageId = img.getAttribute('data-image-id');
-      const fallback = img.getAttribute('data-fallback') || './images/default-plant.svg';
+      const fallback = img.getAttribute('data-fallback') || './images/default-plant.jpg';
       if (!imageId) return;
       const src = await store.resolveImageSrc(imageId, fallback);
       if (src) img.src = src;

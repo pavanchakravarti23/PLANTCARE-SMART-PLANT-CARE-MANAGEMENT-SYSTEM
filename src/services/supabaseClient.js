@@ -311,7 +311,7 @@ export const RealtimeSyncService = {
           caregiverName: tr.caregiver_name,
           notes: tr.notes || '',
           photoUrl: tr.photo_url || null,
-          fallbackImage: './images/tulsi.svg'
+          fallbackImage: './images/neem-tree.jpg'
         })),
         mandiPrices: (mandiRes.data || []).map((m) => ({
           id: m.id,

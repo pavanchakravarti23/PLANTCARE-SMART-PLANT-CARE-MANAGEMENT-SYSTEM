@@ -200,12 +200,12 @@ class PlantCareStore {
     return true;
   }
 
-  async resolveImageSrc(imageId, fallbackImage = './images/default-plant.svg') {
+  async resolveImageSrc(imageId, fallbackImage = './images/default-plant.jpg') {
     if (imageId) {
       const storedUrl = await MediaDatabase.getImageUrl(imageId);
       if (storedUrl) return storedUrl;
     }
-    return fallbackImage || './images/default-plant.svg';
+    return fallbackImage || './images/default-plant.jpg';
   }
 
   setRole(role) {

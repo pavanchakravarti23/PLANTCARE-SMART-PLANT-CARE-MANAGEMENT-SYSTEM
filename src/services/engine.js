@@ -145,7 +145,7 @@ export function addPlantInState(state, plantInput) {
     type: String(plantInput.type || '').trim().slice(0, 120),
     category: plantInput.category || 'Indoor plants',
     imageId: plantInput.imageId || null,
-    fallbackImage: plantInput.fallbackImage || './images/default-plant.svg',
+    fallbackImage: plantInput.fallbackImage || './images/default-plant.jpg',
     dateAdded: isValidLocalDate(plantInput.dateAdded) ? plantInput.dateAdded : getTodayLocal(),
     location: plantInput.location || 'Balcony',
     sunlightPreference: plantInput.sunlightPreference || 'Bright indirect light',
@@ -547,7 +547,7 @@ export function addGrowthEntryInState(state, entryInput) {
     id: entryInput.id || generateId('growth'),
     plantId: plant.id,
     imageId: entryInput.imageId || null,
-    fallbackImage: entryInput.fallbackImage || plant.fallbackImage || './images/default-plant.svg',
+    fallbackImage: entryInput.fallbackImage || plant.fallbackImage || './images/default-plant.jpg',
     observationDate: entryInput.observationDate,
     description: description.slice(0, 1500)
   };
@@ -839,7 +839,7 @@ export function addAdoptedTreeInState(state, treeInput) {
     notes: String(treeInput.notes || '').trim().slice(0, 800),
     imageId: treeInput.imageId || null,
     photoUrl: treeInput.photoUrl || null,
-    fallbackImage: treeInput.fallbackImage || './images/tulsi.svg'
+    fallbackImage: treeInput.fallbackImage || './images/neem-tree.jpg'
   };
 
   return {

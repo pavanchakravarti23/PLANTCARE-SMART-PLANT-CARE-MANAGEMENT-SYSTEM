@@ -8,6 +8,7 @@ export function getDefaultSettings() {
     displayName: 'Gardener',
     role: 'citizen', // 'citizen' | 'farmer' | 'officer'
     language: 'en', // 'en' | 'hi' | 'kn'
+    particlesEnabled: true,
     notificationsEnabled: false,
     theme: 'light',
     locationConfirmed: false,
@@ -72,7 +73,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       type: 'Holy Basil',
       category: 'Herbs',
       imageId: null,
-      fallbackImage: './images/tulsi.svg',
+      fallbackImage: './images/tulsi.jpg',
       dateAdded: addDaysLocal(todayStr, -30),
       location: 'Balcony',
       sunlightPreference: 'Full sun (6+ hrs)',
@@ -86,7 +87,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       type: 'Hybrid Tea Rose',
       category: 'Flowering plants',
       imageId: null,
-      fallbackImage: './images/rose.svg',
+      fallbackImage: './images/rose.jpg',
       dateAdded: addDaysLocal(todayStr, -45),
       location: 'Garden',
       sunlightPreference: 'Full sun (6+ hrs)',
@@ -100,7 +101,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       type: 'Aloe barbadensis',
       category: 'Succulents',
       imageId: null,
-      fallbackImage: './images/aloe-vera.svg',
+      fallbackImage: './images/aloe-vera.jpg',
       dateAdded: addDaysLocal(todayStr, -60),
       location: 'Bedroom',
       sunlightPreference: 'Bright indirect light',
@@ -114,7 +115,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       type: 'Golden Pothos',
       category: 'Indoor plants',
       imageId: null,
-      fallbackImage: './images/money-plant.svg',
+      fallbackImage: './images/money-plant.jpg',
       dateAdded: addDaysLocal(todayStr, -25),
       location: 'Living room',
       sunlightPreference: 'Bright indirect light',
@@ -128,7 +129,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       type: 'Dracaena trifasciata',
       category: 'Indoor plants',
       imageId: null,
-      fallbackImage: './images/snake-plant.svg',
+      fallbackImage: './images/snake-plant.jpg',
       dateAdded: addDaysLocal(todayStr, -40),
       location: 'Bedroom',
       sunlightPreference: 'Low to medium light',
@@ -296,7 +297,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       id: 'demo-growth-1',
       plantId: 'demo-plant-tulsi',
       imageId: null,
-      fallbackImage: './images/tulsi.svg',
+      fallbackImage: './images/tulsi.jpg',
       observationDate: addDaysLocal(todayStr, -21),
       description: 'Repotted young Tulsi seedling into a 10-inch terracotta pot with compost-rich mix.'
     },
@@ -304,7 +305,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       id: 'demo-growth-2',
       plantId: 'demo-plant-tulsi',
       imageId: null,
-      fallbackImage: './images/tulsi.svg',
+      fallbackImage: './images/tulsi.jpg',
       observationDate: addDaysLocal(todayStr, -7),
       description: 'New lateral shoots emerged after pinching initial flower buds. Foliage looks dense and aromatic.'
     },
@@ -312,7 +313,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       id: 'demo-growth-3',
       plantId: 'demo-plant-rose',
       imageId: null,
-      fallbackImage: './images/rose.svg',
+      fallbackImage: './images/rose.jpg',
       observationDate: addDaysLocal(todayStr, -14),
       description: 'Two healthy flower buds spotted on the main stem after organic feeding.'
     }
@@ -400,7 +401,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       notes: 'Tree guard secured; new canopy leaves sprouting cleanly.',
       imageId: null,
       photoUrl: null,
-      fallbackImage: './images/tulsi.svg'
+      fallbackImage: './images/neem-tree.jpg'
     },
     {
       id: 'demo-tree-2',
@@ -418,7 +419,7 @@ export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716,
       notes: 'Needs 10 L deep basin soak twice weekly during dry spells.',
       imageId: null,
       photoUrl: null,
-      fallbackImage: './images/default-plant.svg'
+      fallbackImage: './images/pongamia-tree.jpg'
     }
   ];
 
@@ -619,7 +620,10 @@ export function validateAndNormalizeState(raw) {
       type: typeof p.type === 'string' ? p.type.trim().slice(0, 120) : '',
       category: typeof p.category === 'string' ? p.category : 'Indoor plants',
       imageId: typeof p.imageId === 'string' ? p.imageId : null,
-      fallbackImage: typeof p.fallbackImage === 'string' ? p.fallbackImage : './images/default-plant.svg',
+      fallbackImage:
+        typeof p.fallbackImage === 'string'
+          ? p.fallbackImage.replace(/\.svg$/i, '.jpg')
+          : './images/default-plant.jpg',
       dateAdded: isValidLocalDate(p.dateAdded) ? p.dateAdded : getTodayLocal(),
       location: typeof p.location === 'string' ? p.location : 'Balcony',
       sunlightPreference: typeof p.sunlightPreference === 'string' ? p.sunlightPreference : 'Bright indirect light',
@@ -669,7 +673,10 @@ export function validateAndNormalizeState(raw) {
       id: g.id.trim(),
       plantId: g.plantId,
       imageId: typeof g.imageId === 'string' ? g.imageId : null,
-      fallbackImage: typeof g.fallbackImage === 'string' ? g.fallbackImage : './images/default-plant.svg',
+      fallbackImage:
+        typeof g.fallbackImage === 'string'
+          ? g.fallbackImage.replace(/\.svg$/i, '.jpg')
+          : './images/default-plant.jpg',
       observationDate: isValidLocalDate(g.observationDate) ? g.observationDate : getTodayLocal(),
       description: typeof g.description === 'string' ? g.description.slice(0, 1500) : ''
     }));
@@ -725,7 +732,10 @@ export function validateAndNormalizeState(raw) {
           notes: typeof tr.notes === 'string' ? tr.notes.slice(0, 800) : '',
           imageId: typeof tr.imageId === 'string' ? tr.imageId : null,
           photoUrl: typeof tr.photoUrl === 'string' ? tr.photoUrl : null,
-          fallbackImage: typeof tr.fallbackImage === 'string' ? tr.fallbackImage : './images/default-plant.svg'
+          fallbackImage:
+            typeof tr.fallbackImage === 'string'
+              ? tr.fallbackImage.replace(/\.svg$/i, '.jpg')
+              : './images/neem-tree.jpg'
         }))
     : [];
 
@@ -779,6 +789,7 @@ export function validateAndNormalizeState(raw) {
         : defaultSettings.displayName,
     role: ['citizen', 'farmer', 'officer'].includes(rawSettings.role) ? rawSettings.role : defaultSettings.role,
     language: ['en', 'hi', 'kn'].includes(rawSettings.language) ? rawSettings.language : defaultSettings.language,
+    particlesEnabled: rawSettings.particlesEnabled !== false,
     notificationsEnabled: Boolean(rawSettings.notificationsEnabled),
     theme: rawSettings.theme === 'soft-sage' ? 'soft-sage' : 'light',
     locationConfirmed: Boolean(rawSettings.locationConfirmed),

@@ -23,7 +23,7 @@ import { store } from '../services/store.js';
 import { computeSmartIrrigationAdvice } from '../services/weather.js';
 import { formatDisplayDate, getTodayLocal } from '../utils/dateUtils.js';
 import { escapeHtml, validateImageFile } from '../utils/helpers.js';
-import { startVoiceDictation, t, translateElementTree } from '../utils/i18n.js';
+import { renderSpeechLangOptionsHtml, startVoiceDictation, t, translateElementTree } from '../utils/i18n.js';
 import { closeModal, iconSpan, mountIcons, openModal, showToast } from '../utils/ui.js';
 import { openLocationSetupModal } from './locationModal.js';
 
@@ -860,7 +860,7 @@ function renderAdoptedTreesHtml(state, dateFormat) {
           return `
           <article class="plant-card">
             <div class="plant-card-media">
-              <img src="${escapeHtml(tree.photoUrl || tree.fallbackImage || './images/tulsi.svg')}" alt="${escapeHtml(
+              <img src="${escapeHtml(tree.photoUrl || tree.fallbackImage || './images/neem-tree.jpg')}" alt="${escapeHtml(
                 tree.species
               )}" />
               <span class="plant-card-location">${iconSpan('map-pin')} ${escapeHtml(tree.wardLocation)}</span>
@@ -1563,14 +1563,19 @@ function openSubmitReportModal() {
             </div>
           </div>
           <div class="form-group full-width">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
               <label class="form-label" for="rep-desc" style="margin:0;">Field Observation Notes *</label>
-              <button class="btn btn-secondary btn-sm voice-btn" type="button" id="rep-voice-btn">
-                ${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}
-              </button>
+              <div class="voice-controls-row">
+                <select class="form-control voice-lang-select" id="rep-voice-lang" aria-label="Voice dictation language">
+                  ${renderSpeechLangOptionsHtml(lang)}
+                </select>
+                <button class="btn btn-secondary btn-sm voice-btn" type="button" id="rep-voice-btn">
+                  ${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}
+                </button>
+              </div>
             </div>
             <textarea class="form-control" id="rep-desc" name="description" required
-              placeholder="Describe affected leaves/stems, when it started, and irrigation history..."></textarea>
+              placeholder="Speak in any Indian language or type notes (auto-translates to English in brackets below)..."></textarea>
           </div>
         </div>
         <div class="form-actions">
@@ -1581,18 +1586,35 @@ function openSubmitReportModal() {
     `,
     (bodyEl) => {
       const voiceBtn = bodyEl.querySelector('#rep-voice-btn');
+      const voiceLangEl = bodyEl.querySelector('#rep-voice-lang');
       const descEl = bodyEl.querySelector('#rep-desc');
+      let activeSession = null;
+
       voiceBtn?.addEventListener('click', () => {
-        startVoiceDictation(descEl, lang, {
+        if (activeSession) {
+          activeSession.stop();
+          activeSession = null;
+          return;
+        }
+        const selectedSpeechLang = voiceLangEl?.value || lang;
+        activeSession = startVoiceDictation(descEl, selectedSpeechLang, {
           onStart: () => {
             voiceBtn.classList.add('is-listening');
-            showToast('Listening... speak your field observation.', 'info');
+            voiceBtn.innerHTML = `${iconSpan('mic')} Stop Speaking`;
+            mountIcons(voiceBtn);
+            showToast('Listening in real time... tap again to stop.', 'info');
           },
           onEnd: () => {
+            activeSession = null;
             voiceBtn.classList.remove('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}`;
+            mountIcons(voiceBtn);
           },
           onError: (msg) => {
+            activeSession = null;
             voiceBtn.classList.remove('is-listening');
+            voiceBtn.innerHTML = `${iconSpan('mic')} ${escapeHtml(t('btn_speak', lang))}`;
+            mountIcons(voiceBtn);
             showToast(msg, 'error');
           }
         });

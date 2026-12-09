@@ -105,6 +105,14 @@ export function renderSettingsView(container) {
               <span class="form-hint">Permission status: <strong>${escapeHtml(notifPermission)}</strong></span>
             </div>
 
+            <div class="form-group">
+              <label class="form-label" for="set-particles-enabled">Interactive Botanical Ambience</label>
+              <select class="form-control" id="set-particles-enabled" name="particlesEnabled">
+                <option value="true" ${settings.particlesEnabled !== false ? 'selected' : ''}>Subtle Floating Leaves & Flowers (On)</option>
+                <option value="false" ${settings.particlesEnabled === false ? 'selected' : ''}>Minimal Static Surface (Off)</option>
+              </select>
+            </div>
+
             <div class="form-group full-width">
               <label class="form-label">Active Confirmed Location</label>
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-subtle);">
@@ -273,6 +281,7 @@ export function renderSettingsView(container) {
     const dateFormat = form.dateFormat.value;
     const timeFormat = form.timeFormat.value;
     const dataGovApiKey = form.dataGovApiKey.value.trim();
+    const particlesEnabled = form.particlesEnabled?.value !== 'false';
     let notificationsEnabled = form.notificationsEnabled.value === 'true';
 
     if (notificationsEnabled && NotificationService.isSupported() && NotificationService.getPermission() === 'default') {
@@ -285,6 +294,7 @@ export function renderSettingsView(container) {
       role,
       theme,
       language,
+      particlesEnabled,
       dataGovApiKey,
       notificationsEnabled,
       preferences: { dateFormat, timeFormat }

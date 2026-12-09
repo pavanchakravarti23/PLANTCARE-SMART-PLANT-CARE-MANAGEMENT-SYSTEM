@@ -10,6 +10,37 @@ export const SUPPORTED_LANGUAGES = [
   { code: 'kn', label: 'ಕನ್ನಡ (Kannada)', speechLang: 'kn-IN' }
 ];
 
+/**
+ * Scheduled & regional Indian languages supported by browser Web Speech API
+ * paired with ISO 639-1 translation codes.
+ */
+export const INDIAN_SPEECH_LANGUAGES = [
+  { code: 'hi-IN', iso: 'hi', label: 'हिन्दी · Hindi' },
+  { code: 'kn-IN', iso: 'kn', label: 'ಕನ್ನಡ · Kannada' },
+  { code: 'te-IN', iso: 'te', label: 'తెలుగు · Telugu' },
+  { code: 'ta-IN', iso: 'ta', label: 'தமிழ் · Tamil' },
+  { code: 'ml-IN', iso: 'ml', label: 'മലയാളം · Malayalam' },
+  { code: 'mr-IN', iso: 'mr', label: 'मराठी · Marathi' },
+  { code: 'gu-IN', iso: 'gu', label: 'ગુજરાતી · Gujarati' },
+  { code: 'bn-IN', iso: 'bn', label: 'বাংলা · Bengali' },
+  { code: 'pa-IN', iso: 'pa', label: 'ਪੰਜਾਬੀ · Punjabi' },
+  { code: 'or-IN', iso: 'or', label: 'ଓଡ଼ିଆ · Odia' },
+  { code: 'as-IN', iso: 'as', label: 'অসমীয়া · Assamese' },
+  { code: 'ur-IN', iso: 'ur', label: 'اردو · Urdu' },
+  { code: 'ne-IN', iso: 'ne', label: 'नेपाली · Nepali' },
+  { code: 'kok-IN', iso: 'gom', label: 'कोंकणी · Konkani' },
+  { code: 'sa-IN', iso: 'sa', label: 'संस्कृतम् · Sanskrit' },
+  { code: 'en-IN', iso: 'en', label: 'English (India)' }
+];
+
+export function renderSpeechLangOptionsHtml(activeAppLang = 'en') {
+  const defaultCode = getSpeechLang(activeAppLang);
+  return INDIAN_SPEECH_LANGUAGES.map(
+    (l) =>
+      `<option value="${l.code}" ${l.code === defaultCode ? 'selected' : ''}>${l.label}</option>`
+  ).join('');
+}
+
 const TRANSLATIONS = {
   en: {
     nav_dashboard: 'Dashboard',
@@ -422,6 +453,9 @@ const PHRASE_DICT = {
     'Time Format': 'समय प्रारूप',
     'Browser Notifications': 'ब्राउज़र सूचनाएं',
     'In-app reminders only': 'केवल ऐप के भीतर रिमाइंडर',
+    'Interactive Botanical Ambience': 'इंटरैक्टिव वानस्पतिक वातावरण',
+    'Subtle Floating Leaves & Flowers (On)': 'हल्के तैरते पत्ते और फूल (चालू)',
+    'Minimal Static Surface (Off)': 'स्थिर सरल पृष्ठ (बंद)',
     'Browser + In-app alerts': 'ब्राउज़र + ऐप अलर्ट',
     'Active Confirmed Location': 'सक्रिय पुष्टिकृत स्थान',
     'Save Preferences': 'पसंद सहेजें',
@@ -773,6 +807,9 @@ const PHRASE_DICT = {
     'Time Format': 'ಸಮಯ ಸ್ವರೂಪ',
     'Browser Notifications': 'ಬ್ರೌಸರ್ ಅಧಿಸೂಚನೆಗಳು',
     'In-app reminders only': 'ಆ್ಯಪ್ ಒಳಗಿನ ಜ್ಞಾಪನೆಗಳು ಮಾತ್ರ',
+    'Interactive Botanical Ambience': 'ಸಂವಾದಾತ್ಮಕ ಸಸ್ಯಶಾಸ್ತ್ರೀಯ ವಾತಾವರಣ',
+    'Subtle Floating Leaves & Flowers (On)': 'ಮೃದುವಾಗಿ ತೇಲುವ ಎಲೆ ಮತ್ತು ಹೂಗಳು (ಆನ್)',
+    'Minimal Static Surface (Off)': 'ಸ್ಥಿರ ಸರಳ ಮೇಲ್ಮೈ (ಆಫ್)',
     'Browser + In-app alerts': 'ಬ್ರೌಸರ್ + ಆ್ಯಪ್ ಎಚ್ಚರಿಕೆಗಳು',
     'Active Confirmed Location': 'ಸಕ್ರಿಯ ದೃಢೀಕೃತ ಸ್ಥಳ',
     'Save Preferences': 'ಆದ್ಯತೆಗಳನ್ನು ಉಳಿಸಿ',
@@ -1011,6 +1048,7 @@ export function t(key, lang = 'en') {
 }
 
 export function getSpeechLang(lang = 'en') {
+  if (String(lang).includes('-')) return lang;
   return SUPPORTED_LANGUAGES.find((l) => l.code === lang)?.speechLang || 'en-IN';
 }
 
@@ -1022,33 +1060,182 @@ export function isVoiceInputSupported() {
 }
 
 /**
- * Starts browser Web Speech dictation and appends spoken text into targetTextarea.
+ * Translates spoken Indian-language text into English using free keyless public APIs
+ * (Google GTX primary for wide Indian language support + MyMemory fallback).
  */
-export function startVoiceDictation(targetTextarea, lang = 'en', { onStart, onEnd, onError } = {}) {
+export async function translateIndianTextToEnglish(text, sourceLang = 'auto') {
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return null;
+
+  const iso = String(sourceLang || 'auto').split('-')[0].toLowerCase();
+  const hasNonAscii = /[^\u0000-\u007F]/.test(cleaned);
+  if (iso === 'en' && !hasNonAscii) return null;
+
+  const gtxSource = iso === 'en' ? 'auto' : iso;
+  try {
+    const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+      gtxSource
+    )}&tl=en&dt=t&q=${encodeURIComponent(cleaned)}`;
+    const res = await fetch(gtxUrl);
+    if (res.ok) {
+      const json = await res.json();
+      const translated = Array.isArray(json?.[0])
+        ? json[0].map((part) => part?.[0] || '').join('').trim()
+        : '';
+      if (translated) return translated;
+    }
+  } catch {
+    // fallback to MyMemory below
+  }
+
+  if (gtxSource !== 'auto') {
+    try {
+      const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+        cleaned
+      )}&langpair=${encodeURIComponent(gtxSource)}|en`;
+      const res = await fetch(mmUrl);
+      if (res.ok) {
+        const json = await res.json();
+        const translated = json?.responseData?.translatedText?.trim();
+        if (translated) return translated;
+      }
+    } catch {
+      // ignore if unreachable
+    }
+  }
+
+  return null;
+}
+
+export function formatVoiceNoteValue(basePrefix, spokenText, englishText, needsTranslation, isPending = false) {
+  const prefix = String(basePrefix || '').trim();
+  const body = String(spokenText || '').trim();
+  if (!body) return prefix;
+
+  let entry = body;
+  if (needsTranslation) {
+    if (englishText && englishText.toLowerCase() !== body.toLowerCase()) {
+      entry = `${body}\n(English: ${englishText})`;
+    } else if (isPending) {
+      entry = `${body}\n(English: translating...)`;
+    }
+  }
+
+  return prefix ? `${prefix}\n\n${entry}` : entry;
+}
+
+/**
+ * Starts continuous real-time browser Web Speech dictation across Indian languages.
+ * Types live spoken script as user speaks, and places the English translation inside brackets directly below.
+ */
+export function startVoiceDictation(targetTextarea, langOrSpeechCode = 'en-IN', { onStart, onEnd, onError } = {}) {
   if (!isVoiceInputSupported()) {
     onError?.('Voice dictation requires Chrome or Edge Web Speech support.');
     return null;
   }
+
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const speechBcp47 = getSpeechLang(langOrSpeechCode);
+  const langMeta = INDIAN_SPEECH_LANGUAGES.find((l) => l.code === speechBcp47);
+  const isoCode = langMeta?.iso || speechBcp47.split('-')[0];
+
   const recognition = new SpeechRec();
-  recognition.lang = getSpeechLang(lang);
-  recognition.interimResults = false;
+  recognition.lang = speechBcp47;
+  recognition.interimResults = true;
+  recognition.continuous = true;
   recognition.maxAlternatives = 1;
+
+  const basePrefix = targetTextarea ? targetTextarea.value.trim() : '';
+  let latestSpoken = '';
+  let latestEnglish = '';
+  let lastTranslateAt = 0;
+  let translateTimer = null;
+  let translationJobSeq = 0;
+
+  const applyValue = (isPending = false) => {
+    if (!targetTextarea || !latestSpoken) return;
+    const hasNonAscii = /[^\u0000-\u007F]/.test(latestSpoken);
+    const needsTranslation = isoCode !== 'en' || hasNonAscii;
+    targetTextarea.value = formatVoiceNoteValue(basePrefix, latestSpoken, latestEnglish, needsTranslation, isPending);
+    targetTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  const runLiveTranslation = async (textSnapshot, force = false) => {
+    const text = String(textSnapshot || '').trim();
+    if (!text) return;
+    const hasNonAscii = /[^\u0000-\u007F]/.test(text);
+    const srcIso = hasNonAscii && isoCode === 'en' ? 'auto' : isoCode;
+    if (srcIso === 'en') return;
+
+    const now = Date.now();
+    if (!force && now - lastTranslateAt < 500) {
+      if (!translateTimer) {
+        translateTimer = setTimeout(() => {
+          translateTimer = null;
+          runLiveTranslation(latestSpoken, true);
+        }, 520);
+      }
+      return;
+    }
+
+    lastTranslateAt = now;
+    const seq = ++translationJobSeq;
+    const translated = await translateIndianTextToEnglish(text, srcIso);
+    if (seq !== translationJobSeq) return;
+    if (translated) {
+      latestEnglish = translated;
+      applyValue(false);
+    }
+  };
 
   recognition.onstart = () => onStart?.();
   recognition.onresult = (event) => {
-    const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-    if (transcript && targetTextarea) {
-      const existing = targetTextarea.value.trim();
-      targetTextarea.value = existing ? `${existing} ${transcript}` : transcript;
-      targetTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+    let settled = '';
+    let interim = '';
+    for (let i = 0; i < event.results.length; i++) {
+      const chunk = event.results[i]?.[0]?.transcript || '';
+      if (event.results[i].isFinal) {
+        settled += `${chunk} `;
+      } else {
+        interim += chunk;
+      }
+    }
+    latestSpoken = `${settled}${interim}`.trim();
+    if (!latestSpoken) return;
+
+    const hasNonAscii = /[^\u0000-\u007F]/.test(latestSpoken);
+    const needsTranslation = isoCode !== 'en' || hasNonAscii;
+    applyValue(needsTranslation && !latestEnglish);
+    if (needsTranslation) {
+      runLiveTranslation(latestSpoken, Boolean(!interim.trim()));
     }
   };
+
   recognition.onerror = (evt) => {
+    if (evt?.error === 'aborted' || evt?.error === 'no-speech') return;
     onError?.(evt?.error === 'not-allowed' ? 'Microphone permission denied.' : 'Could not capture speech.');
   };
-  recognition.onend = () => onEnd?.();
+
+  recognition.onend = () => {
+    if (translateTimer) {
+      clearTimeout(translateTimer);
+      translateTimer = null;
+    }
+    if (latestSpoken) {
+      runLiveTranslation(latestSpoken, true);
+    }
+    onEnd?.();
+  };
 
   recognition.start();
-  return recognition;
+  return {
+    recognition,
+    stop: () => {
+      try {
+        recognition.stop();
+      } catch {
+        // ignore if already stopped
+      }
+    }
+  };
 }

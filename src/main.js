@@ -22,6 +22,7 @@ import { renderSettingsView } from './modules/settings.js';
 import { store } from './services/store.js';
 import { isCloudConfigured } from './services/supabaseClient.js';
 import { formatLongHeaderDate } from './utils/dateUtils.js';
+import { initBotanicalParticles } from './utils/botanicalParticles.js';
 import { t, translateElementTree } from './utils/i18n.js';
 import { closeModal, mountIcons, showToast } from './utils/ui.js';
 
@@ -73,6 +74,9 @@ function syncChrome() {
   const activeLang = state.settings.language || 'en';
 
   document.body.classList.toggle('theme-soft-sage', state.settings.theme === 'soft-sage');
+  if (typeof initBotanicalParticles === 'function' && window.__plantcareParticlesReady) {
+    initBotanicalParticles({ enabled: state.settings.particlesEnabled !== false });
+  }
 
   const titleEl = document.getElementById('topbar-title');
   const dateEl = document.getElementById('topbar-date');
@@ -288,6 +292,8 @@ function initApp() {
   });
 
   store.initRealtimeSync();
+  window.__plantcareParticlesReady = true;
+  initBotanicalParticles({ enabled: store.getState().settings?.particlesEnabled !== false });
   renderCurrentView();
   store.refreshWeather(false);
   store.triggerStartupNotificationCheck();

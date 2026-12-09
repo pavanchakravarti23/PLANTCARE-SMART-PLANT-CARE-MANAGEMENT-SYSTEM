@@ -1218,6 +1218,21 @@ textarea.form-control {
 }
 
 /* Voice dictation button */
+.voice-controls-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.voice-lang-select {
+  width: auto;
+  min-width: 145px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  height: auto;
+}
+
 .voice-btn {
   gap: 5px;
 }

@@ -42,7 +42,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['tulsi', 'holy basil', 'ocimum'],
     category: 'Herbs',
     defaultLocation: 'Balcony',
-    imageUrl: './images/tulsi.svg',
+    imageUrl: './images/tulsi.jpg',
     wateringIntervalDays: 2,
     wateringGuidance:
       'Keep topsoil lightly moist but never soggy. In warm or dry weather, check soil moisture every 1–2 days and water when the top inch feels dry.',
@@ -71,7 +71,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['rose', 'rosa', 'gulab'],
     category: 'Flowering plants',
     defaultLocation: 'Garden',
-    imageUrl: './images/rose.svg',
+    imageUrl: './images/rose.jpg',
     wateringIntervalDays: 2,
     wateringGuidance:
       'Water deeply at the base of the plant rather than overhead on leaves to reduce fungal risk. Typically every 2–3 days depending on heat.',
@@ -100,7 +100,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['aloe', 'aloe vera'],
     category: 'Succulents',
     defaultLocation: 'Bedroom',
-    imageUrl: './images/aloe-vera.svg',
+    imageUrl: './images/aloe-vera.jpg',
     wateringIntervalDays: 14,
     wateringGuidance:
       'Allow the potting mix to dry out completely between waterings. Water deeply every 2–3 weeks, and even less frequently in winter.',
@@ -129,7 +129,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['money plant', 'pothos', 'epipremnum', 'devil ivy'],
     category: 'Indoor plants',
     defaultLocation: 'Living room',
-    imageUrl: './images/money-plant.svg',
+    imageUrl: './images/money-plant.jpg',
     wateringIntervalDays: 7,
     wateringGuidance:
       'Water when the top 2 inches of soil feel dry, roughly once every 5–7 days indoors. If grown in water, refresh water weekly.',
@@ -158,7 +158,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['snake plant', 'sansevieria', 'mother in law tongue'],
     category: 'Indoor plants',
     defaultLocation: 'Bedroom',
-    imageUrl: './images/snake-plant.svg',
+    imageUrl: './images/snake-plant.jpg',
     wateringIntervalDays: 14,
     wateringGuidance:
       'Very drought-tolerant. Water sparingly every 2–3 weeks once soil is completely dry down to the root zone.',
@@ -186,7 +186,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['spider plant', 'chlorophytum'],
     category: 'Indoor plants',
     defaultLocation: 'Living room',
-    imageUrl: './images/default-plant.svg',
+    imageUrl: './images/spider-plant.jpg',
     wateringIntervalDays: 4,
     wateringGuidance:
       'Prefers lightly moist soil during active growth. Typically water every 4–5 days using filtered or settled water if tap water causes brown tips.',
@@ -214,7 +214,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['peace lily', 'spathiphyllum'],
     category: 'Flowering plants',
     defaultLocation: 'Living room',
-    imageUrl: './images/default-plant.svg',
+    imageUrl: './images/peace-lily.jpg',
     wateringIntervalDays: 5,
     wateringGuidance:
       'Keep soil evenly moist but not saturated; typically every 4–6 days. Slight leaf droop signals thirst, recovering soon after watering.',
@@ -242,7 +242,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['basil', 'sweet basil'],
     category: 'Herbs',
     defaultLocation: 'Kitchen',
-    imageUrl: './images/tulsi.svg',
+    imageUrl: './images/basil.jpg',
     wateringIntervalDays: 2,
     wateringGuidance:
       'Sweet basil enjoys consistent moisture without waterlogging. Check soil every 1–2 days and water at the base.',
@@ -270,7 +270,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['hibiscus', 'shoe flower', 'gudhal'],
     category: 'Flowering plants',
     defaultLocation: 'Terrace',
-    imageUrl: './images/rose.svg',
+    imageUrl: './images/hibiscus.jpg',
     wateringIntervalDays: 2,
     wateringGuidance:
       'Thirsty bloomer during warm months; water deeply every 1–3 days when topsoil dries slightly, reducing in cool weather.',
@@ -299,7 +299,7 @@ export const PLANT_CARE_PROFILES = [
     aliases: ['jade', 'jade plant', 'crassula'],
     category: 'Succulents',
     defaultLocation: 'Balcony',
-    imageUrl: './images/aloe-vera.svg',
+    imageUrl: './images/jade-plant.jpg',
     wateringIntervalDays: 10,
     wateringGuidance:
       'Water thoroughly only when the soil is dry to the touch (every 10–14 days). Wrinkled leaves suggest thirst; soft yellowing leaves suggest overwatering.',
@@ -364,7 +364,7 @@ export function recommendCareForPlant(queryName, category = 'Indoor plants') {
       scientificName: `${category} general guide`,
       category,
       defaultLocation: 'Balcony',
-      imageUrl: './images/default-plant.svg',
+      imageUrl: './images/default-plant.jpg',
       wateringIntervalDays: fallback.wateringIntervalDays,
       wateringGuidance: `Check the top 1–2 inches of soil every ${fallback.wateringIntervalDays} days and water thoroughly when dry for this ${category.toLowerCase()} group.`,
       sunlightPreference: fallback.sunlightPreference,

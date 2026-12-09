@@ -21,14 +21,21 @@ import {
   updateCommunityReportStatusInState
 } from '../src/services/engine.js';
 import { fetchInMapDirections, haversineKm } from '../src/services/nearbyServices.js';
-import { createEmptyState, validateAndNormalizeState } from '../src/services/storage.js';
+import { createDemoState, createEmptyState, validateAndNormalizeState } from '../src/services/storage.js';
 import {
   computeHourlySprayTimeline,
   computeSafeSprayWindow,
   computeSmartIrrigationAdvice,
   searchWeatherLocation
 } from '../src/services/weather.js';
-import { SUPPORTED_LANGUAGES, t, translatePhrase } from '../src/utils/i18n.js';
+import {
+  INDIAN_SPEECH_LANGUAGES,
+  SUPPORTED_LANGUAGES,
+  startVoiceDictation,
+  t,
+  translateIndianTextToEnglish,
+  translatePhrase
+} from '../src/utils/i18n.js';
 
 describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financials, Haversine & 3-Role Workflows', () => {
   it('computes Rain-Guard hold and observed 7-day rain hold accurately', () => {
@@ -370,6 +377,64 @@ describe('Real-Time Online Weather, Safe Spray, Irrigation Ledger, Crop Financia
       expect(route.steps[1]).toContain('Turn left onto Uttarahalli Main Road');
     } finally {
       global.fetch = origFetch;
+    }
+  });
+
+  it('supports 16 Indian speech languages with real-time live typing + bracketed English translation and real JPG demo plant photos', async () => {
+    expect(INDIAN_SPEECH_LANGUAGES.length).toBeGreaterThanOrEqual(15);
+    const codes = INDIAN_SPEECH_LANGUAGES.map((l) => l.code);
+    expect(codes).toEqual(expect.arrayContaining(['hi-IN', 'kn-IN', 'te-IN', 'ta-IN', 'ml-IN', 'mr-IN', 'bn-IN', 'gu-IN']));
+
+    const demo = createDemoState();
+    expect(demo.plants.every((p) => p.fallbackImage.endsWith('.jpg'))).toBe(true);
+    expect(demo.adoptedTrees.every((tr) => tr.fallbackImage.endsWith('.jpg'))).toBe(true);
+
+    const legacyNorm = validateAndNormalizeState({
+      schemaVersion: 2,
+      plants: [{ id: 'p1', name: 'Tulsi', fallbackImage: './images/tulsi.svg' }],
+      tasks: []
+    });
+    expect(legacyNorm.data.plants[0].fallbackImage).toBe('./images/tulsi.jpg');
+
+    const origFetch = global.fetch;
+    const origSpeech = window.SpeechRecognition;
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => [[['Yellow spots on tomato leaves', 'टमाटर के पत्तों पर पीले धब्बे हैं']]]
+    }));
+
+    let mockRecInstance = null;
+    window.SpeechRecognition = class {
+      constructor() {
+        mockRecInstance = this;
+      }
+      start() {
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+    };
+
+    try {
+      const textarea = document.createElement('textarea');
+      const ctrl = startVoiceDictation(textarea, 'hi-IN');
+      expect(ctrl.recognition.interimResults).toBe(true);
+      expect(ctrl.recognition.continuous).toBe(true);
+
+      mockRecInstance.onresult({
+        results: [{ 0: { transcript: 'टमाटर के पत्तों पर पीले धब्बे हैं' }, isFinal: true }]
+      });
+      await new Promise((r) => setTimeout(r, 30));
+
+      expect(textarea.value).toContain('टमाटर के पत्तों पर पीले धब्बे हैं');
+      expect(textarea.value).toContain('(English: Yellow spots on tomato leaves)');
+
+      const directTrans = await translateIndianTextToEnglish('ಎಲೆಗಳ ಮೇಲೆ ಹಳದಿ ಚುಕ್ಕೆಗಳಿವೆ', 'kn-IN');
+      expect(directTrans).toBe('Yellow spots on tomato leaves');
+    } finally {
+      global.fetch = origFetch;
+      window.SpeechRecognition = origSpeech;
     }
   });
 });

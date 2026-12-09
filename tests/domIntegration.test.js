@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderCommunityView } from '../src/modules/community.js';
 import { renderDashboard } from '../src/modules/dashboard.js';
 import { renderGrowthDiaryView } from '../src/modules/growth.js';
@@ -12,6 +12,7 @@ import { renderRewardsView } from '../src/modules/rewards.js';
 import { renderCalendarView } from '../src/modules/scheduler.js';
 import { renderSettingsView } from '../src/modules/settings.js';
 import { store } from '../src/services/store.js';
+import { createAmbientParticle, drawParticleShape, initBotanicalParticles } from '../src/utils/botanicalParticles.js';
 import { translateElementTree } from '../src/utils/i18n.js';
 
 function loadAppShellDom() {
@@ -219,5 +220,53 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
     translateElementTree(main, 'en');
     expect(main.textContent).toContain('All Categories');
     expect(main.textContent).toContain('Indoor plants');
+
+    // Verify demo plant images use real .jpg photos rather than cartoon .svg files
+    const imgs = Array.from(main.querySelectorAll('.plant-card-media img'));
+    expect(imgs.length).toBeGreaterThanOrEqual(5);
+    expect(imgs.every((img) => img.getAttribute('src')?.endsWith('.jpg'))).toBe(true);
+  });
+
+  it('mounts restrained botanical & Mother Earth particles with mouse/click interaction and Settings toggle', () => {
+    const sample = createAmbientParticle(1280, 800, true);
+    expect(['leaf', 'blossom', 'sprout', 'earth']).toContain(sample.type);
+
+    const mockCtx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      ellipse: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      clearRect: vi.fn(),
+      setTransform: vi.fn()
+    };
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'botanical-particles-canvas';
+    canvas.getContext = () => mockCtx;
+    document.body.appendChild(canvas);
+
+    for (const type of ['leaf', 'blossom', 'sprout', 'earth']) {
+      drawParticleShape(mockCtx, { ...sample, type });
+    }
+    expect(mockCtx.save).toHaveBeenCalled();
+
+    const ctrl = initBotanicalParticles({ enabled: true });
+    expect(ctrl.getStats().ambientCount).toBe(17);
+    ctrl.triggerClickAt(320, 240);
+    expect(ctrl.getStats().burstCount).toBe(4);
+    expect(ctrl.getStats().rippleCount).toBe(1);
+
+    ctrl.setEnabled(false);
+    expect(ctrl.getStats().enabled).toBe(false);
+    ctrl.destroy();
   });
 });
