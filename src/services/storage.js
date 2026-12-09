@@ -1,13 +1,24 @@
 import { addDaysLocal, getTodayLocal, isValidLocalDate } from '../utils/dateUtils.js';
 
 export const STORAGE_KEY = 'plantcare_app_data_v1';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 3;
 
 export function getDefaultSettings() {
   return {
     displayName: 'Gardener',
+    role: 'citizen', // 'citizen' | 'farmer' | 'officer'
     notificationsEnabled: false,
     theme: 'light',
+    locationConfirmed: false,
+    dataGovApiKey: '',
+    weatherLocation: {
+      name: 'Bengaluru, Karnataka, India',
+      district: 'Bengaluru Urban',
+      state: 'Karnataka',
+      postcode: '',
+      latitude: 12.9716,
+      longitude: 77.5946
+    },
     preferences: {
       dateFormat: 'DD MMM YYYY',
       timeFormat: '12h'
@@ -22,6 +33,16 @@ export function createEmptyState() {
     tasks: [],
     growthEntries: [],
     rewards: [],
+    fieldPlots: [],
+    adoptedTrees: [],
+    communityReports: [],
+    officerAdvisories: [],
+    irrigationLogs: [],
+    cropLedger: [],
+    mandiPrices: [],
+    impact: {
+      waterSavedLitres: 0
+    },
     settings: getDefaultSettings(),
     meta: {
       demoLoaded: false,
@@ -31,12 +52,10 @@ export function createEmptyState() {
 }
 
 /**
- * Generates deterministic demo data anchored to the user's current local date
- * so overdue, due today, upcoming, and completed tasks are immediately demonstrable.
- * @param {string} [todayStr]
- * @returns {object}
+ * Generates deterministic multi-role demo data anchored to local dates
+ * and coordinates near the user's selected location so the Leaflet map pins render immediately.
  */
-export function createDemoState(todayStr = getTodayLocal()) {
+export function createDemoState(todayStr = getTodayLocal(), centerLat = 12.9716, centerLon = 77.5946) {
   const yesterday = addDaysLocal(todayStr, -1);
   const twoDaysAgo = addDaysLocal(todayStr, -2);
   const threeDaysAgo = addDaysLocal(todayStr, -3);
@@ -322,13 +341,228 @@ export function createDemoState(todayStr = getTodayLocal()) {
     }
   ];
 
+  const fieldPlots = [
+    {
+      id: 'demo-plot-1',
+      name: 'East Drip Block A',
+      cropId: 'tomato',
+      cropName: 'Tomato',
+      areaValue: 1.5,
+      areaUnit: 'acre',
+      soilType: 'Red / Laterite',
+      irrigationMethod: 'Drip irrigation',
+      stage: 'Flowering',
+      sowingDate: addDaysLocal(todayStr, -38),
+      ward: 'Ward 4 · Cluster A',
+      notes: 'Mulched raised beds; monitoring lower leaves after light showers.'
+    },
+    {
+      id: 'demo-plot-2',
+      name: 'North Terrace Plot',
+      cropId: 'mustard',
+      cropName: 'Mustard',
+      areaValue: 2.0,
+      areaUnit: 'acre',
+      soilType: 'Loamy',
+      irrigationMethod: 'Sprinkler',
+      stage: 'Vegetative',
+      sowingDate: addDaysLocal(todayStr, -24),
+      ward: 'Ward 4 · Cluster A',
+      notes: 'Yellow sticky traps installed at field perimeter.'
+    }
+  ];
+
+  const adoptedTrees = [
+    {
+      id: 'demo-tree-1',
+      species: 'Neem (Azadirachta indica)',
+      nickname: 'Ward 4 Park Sapling #12',
+      wardLocation: 'Ward 4 Community Park Gate',
+      latitude: Number((centerLat + 0.011).toFixed(5)),
+      longitude: Number((centerLon + 0.009).toFixed(5)),
+      plantedDate: addDaysLocal(todayStr, -42),
+      lastWateredDate: twoDaysAgo,
+      healthStatus: 'Thriving',
+      caregiverName: 'Gardener',
+      notes: 'Tree guard secured; new canopy leaves sprouting cleanly.',
+      imageId: null,
+      photoUrl: null,
+      fallbackImage: './images/tulsi.svg'
+    },
+    {
+      id: 'demo-tree-2',
+      species: 'Pongamia (Honge)',
+      nickname: 'School Avenue Shade Sapling',
+      wardLocation: 'Govt School Road, Ward 2',
+      latitude: Number((centerLat - 0.008).toFixed(5)),
+      longitude: Number((centerLon + 0.014).toFixed(5)),
+      plantedDate: addDaysLocal(todayStr, -18),
+      lastWateredDate: yesterday,
+      healthStatus: 'Needs Water',
+      caregiverName: 'Gardener',
+      notes: 'Needs 10 L deep basin soak twice weekly during dry spells.',
+      imageId: null,
+      photoUrl: null,
+      fallbackImage: './images/default-plant.svg'
+    }
+  ];
+
+  const communityReports = [
+    {
+      id: 'demo-report-1',
+      reporterName: 'Ramesh Gowda',
+      reporterRole: 'farmer',
+      locationWard: 'Ward 4 · North Ridge',
+      latitude: Number((centerLat + 0.016).toFixed(5)),
+      longitude: Number((centerLon - 0.012).toFixed(5)),
+      cropOrPlant: 'Mustard',
+      severity: 'medium',
+      symptoms: ['curling_sticky_insects'],
+      description: 'Clusters of small green aphids observed on 15% of tender mustard shoot tips along north hedge.',
+      photoUrl: null,
+      status: 'pending',
+      officerNotes: '',
+      createdAt: `${yesterday}T09:40:00`
+    },
+    {
+      id: 'demo-report-2',
+      reporterName: 'Lakshmi Devi',
+      reporterRole: 'farmer',
+      locationWard: 'Ward 2 · Lake Belt',
+      latitude: Number((centerLat - 0.014).toFixed(5)),
+      longitude: Number((centerLon - 0.009).toFixed(5)),
+      cropOrPlant: 'Tomato',
+      severity: 'high',
+      symptoms: ['brown_spots_rings'],
+      description: 'Concentric brown spots spreading on lower tomato foliage following humid morning fog.',
+      photoUrl: null,
+      status: 'verified',
+      officerNotes: 'Verified early blight symptoms. Issued Ward 2 morning-irrigation & leaf-pruning advisory.',
+      createdAt: `${threeDaysAgo}T11:15:00`
+    }
+  ];
+
+  const officerAdvisories = [
+    {
+      id: 'demo-advisory-1',
+      officerName: 'Dr. Kavitha Rao (Agri Extension Officer)',
+      title: 'Early Blight Watch — Tomato & Potato Plots',
+      targetZone: 'Ward 2 & Ward 4',
+      targetCrop: 'Tomato',
+      severity: 'alert',
+      recommendedAction:
+        'Switch to early-morning root irrigation, prune heavily spotted lower leaves away from beds, and avoid evening overhead sprinklers.',
+      createdAt: `${twoDaysAgo}T14:30:00`
+    },
+    {
+      id: 'demo-advisory-2',
+      officerName: 'Dr. Kavitha Rao (Agri Extension Officer)',
+      title: 'Civic Sapling Summer Mulching Drive',
+      targetZone: 'All City Wards',
+      targetCrop: 'Public Saplings',
+      severity: 'info',
+      recommendedAction:
+        'Apply 3 inches of dry leaf mulch around adopted avenue saplings to prevent topsoil moisture loss.',
+      createdAt: `${fiveDaysAgo}T10:00:00`
+    }
+  ];
+
+  const irrigationLogs = [
+    {
+      id: 'demo-irr-1',
+      targetName: 'East Drip Block A (Tomato)',
+      date: yesterday,
+      flowRateLpm: 18,
+      durationMinutes: 40,
+      litresApplied: 720,
+      source: 'Borewell Drip'
+    }
+  ];
+
+  const cropLedger = [
+    {
+      id: 'demo-led-1',
+      cropName: 'Tomato (East Drip Block A)',
+      type: 'expense',
+      category: 'Seeds & Nursery Trays',
+      date: addDaysLocal(todayStr, -38),
+      quantityKg: 0,
+      amountInr: 3200,
+      notes: 'Hybrid seedlings + cocopeat nursery trays'
+    },
+    {
+      id: 'demo-led-2',
+      cropName: 'Tomato (East Drip Block A)',
+      type: 'expense',
+      category: 'Compost & Bio-Inputs',
+      date: addDaysLocal(todayStr, -20),
+      quantityKg: 0,
+      amountInr: 2400,
+      notes: 'FYM compost + neem cake basal application'
+    },
+    {
+      id: 'demo-led-3',
+      cropName: 'Tomato (East Drip Block A)',
+      type: 'harvest',
+      category: 'First Picking Sale',
+      date: yesterday,
+      quantityKg: 420,
+      amountInr: 9240,
+      notes: 'Sold 420 kg Grade-A at local APMC mandi @ Rs 22/kg'
+    }
+  ];
+
+  const mandiPrices = [
+    {
+      id: 'demo-mandi-1',
+      mandiName: 'APMC Main Yard',
+      crop: 'Tomato',
+      minPrice: 1800,
+      modalPrice: 2200,
+      maxPrice: 2500,
+      date: todayStr,
+      verifiedBy: 'Dr. Kavitha Rao (Agri Officer)'
+    },
+    {
+      id: 'demo-mandi-2',
+      mandiName: 'Taluk Agri Market',
+      crop: 'Mustard',
+      minPrice: 5200,
+      modalPrice: 5450,
+      maxPrice: 5680,
+      date: todayStr,
+      verifiedBy: 'Dr. Kavitha Rao (Agri Officer)'
+    }
+  ];
+
   return {
     schemaVersion: SCHEMA_VERSION,
     plants,
     tasks,
     growthEntries,
     rewards,
-    settings: getDefaultSettings(),
+    fieldPlots,
+    adoptedTrees,
+    communityReports,
+    officerAdvisories,
+    irrigationLogs,
+    cropLedger,
+    mandiPrices,
+    impact: {
+      waterSavedLitres: 480
+    },
+    settings: {
+      ...getDefaultSettings(),
+      locationConfirmed: true,
+      weatherLocation: {
+        name: 'Bengaluru, Karnataka, India',
+        district: 'Bengaluru Urban',
+        state: 'Karnataka',
+        postcode: '',
+        latitude: centerLat,
+        longitude: centerLon
+      }
+    },
     meta: {
       demoLoaded: true,
       lastUpdatedAt: new Date().toISOString()
@@ -337,9 +571,7 @@ export function createDemoState(todayStr = getTodayLocal()) {
 }
 
 /**
- * Validates and normalizes parsed JSON state, protecting against corrupted or missing fields.
- * @param {unknown} raw
- * @returns {{ valid: boolean, data: object, errors: string[] }}
+ * Validates and normalizes parsed JSON state, preserving backward compatibility with v1 & v2 backups.
  */
 export function validateAndNormalizeState(raw) {
   const errors = [];
@@ -435,6 +667,88 @@ export function validateAndNormalizeState(raw) {
       reason: typeof r.reason === 'string' ? r.reason.slice(0, 200) : 'Care reward'
     }));
 
+  const fieldPlots = Array.isArray(raw.fieldPlots)
+    ? raw.fieldPlots
+        .filter((fp) => fp && typeof fp === 'object' && typeof fp.id === 'string' && typeof fp.name === 'string')
+        .map((fp) => ({
+          id: fp.id.trim(),
+          name: fp.name.trim().slice(0, 120),
+          cropId: typeof fp.cropId === 'string' ? fp.cropId : 'tomato',
+          cropName: typeof fp.cropName === 'string' ? fp.cropName : 'Tomato',
+          areaValue: Math.max(0.01, Number(fp.areaValue) || 1),
+          areaUnit: ['acre', 'hectare', 'sqft'].includes(fp.areaUnit) ? fp.areaUnit : 'acre',
+          soilType: typeof fp.soilType === 'string' ? fp.soilType : 'Loamy',
+          irrigationMethod: typeof fp.irrigationMethod === 'string' ? fp.irrigationMethod : 'Drip irrigation',
+          stage: typeof fp.stage === 'string' ? fp.stage : 'Vegetative',
+          sowingDate: isValidLocalDate(fp.sowingDate) ? fp.sowingDate : getTodayLocal(),
+          ward: typeof fp.ward === 'string' ? fp.ward.slice(0, 120) : 'Local Ward',
+          notes: typeof fp.notes === 'string' ? fp.notes.slice(0, 1000) : ''
+        }))
+    : [];
+
+  const adoptedTrees = Array.isArray(raw.adoptedTrees)
+    ? raw.adoptedTrees
+        .filter((tr) => tr && typeof tr === 'object' && typeof tr.id === 'string' && typeof tr.species === 'string')
+        .map((tr) => ({
+          id: tr.id.trim(),
+          species: tr.species.trim().slice(0, 120),
+          nickname: typeof tr.nickname === 'string' ? tr.nickname.slice(0, 120) : tr.species,
+          wardLocation: typeof tr.wardLocation === 'string' ? tr.wardLocation.slice(0, 140) : 'Public Park',
+          latitude: typeof tr.latitude === 'number' ? tr.latitude : null,
+          longitude: typeof tr.longitude === 'number' ? tr.longitude : null,
+          plantedDate: isValidLocalDate(tr.plantedDate) ? tr.plantedDate : getTodayLocal(),
+          lastWateredDate: isValidLocalDate(tr.lastWateredDate) ? tr.lastWateredDate : getTodayLocal(),
+          healthStatus: ['Thriving', 'Needs Water', 'Attention Needed'].includes(tr.healthStatus)
+            ? tr.healthStatus
+            : 'Thriving',
+          caregiverName: typeof tr.caregiverName === 'string' ? tr.caregiverName.slice(0, 80) : 'Citizen',
+          notes: typeof tr.notes === 'string' ? tr.notes.slice(0, 800) : '',
+          imageId: typeof tr.imageId === 'string' ? tr.imageId : null,
+          photoUrl: typeof tr.photoUrl === 'string' ? tr.photoUrl : null,
+          fallbackImage: typeof tr.fallbackImage === 'string' ? tr.fallbackImage : './images/default-plant.svg'
+        }))
+    : [];
+
+  const communityReports = Array.isArray(raw.communityReports)
+    ? raw.communityReports
+        .filter((r) => r && typeof r === 'object' && typeof r.id === 'string')
+        .map((r) => ({
+          id: r.id.trim(),
+          reporterName: typeof r.reporterName === 'string' ? r.reporterName.slice(0, 80) : 'Farmer',
+          reporterRole: typeof r.reporterRole === 'string' ? r.reporterRole : 'farmer',
+          locationWard: typeof r.locationWard === 'string' ? r.locationWard.slice(0, 120) : 'Ward 1',
+          latitude: typeof r.latitude === 'number' ? r.latitude : null,
+          longitude: typeof r.longitude === 'number' ? r.longitude : null,
+          cropOrPlant: typeof r.cropOrPlant === 'string' ? r.cropOrPlant.slice(0, 100) : 'Crop',
+          severity: ['low', 'medium', 'high'].includes(r.severity) ? r.severity : 'medium',
+          symptoms: Array.isArray(r.symptoms) ? r.symptoms : [],
+          description: typeof r.description === 'string' ? r.description.slice(0, 1000) : '',
+          photoUrl: typeof r.photoUrl === 'string' ? r.photoUrl : null,
+          status: ['pending', 'verified', 'resolved', 'dismissed'].includes(r.status) ? r.status : 'pending',
+          officerNotes: typeof r.officerNotes === 'string' ? r.officerNotes.slice(0, 600) : '',
+          createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString()
+        }))
+    : [];
+
+  const officerAdvisories = Array.isArray(raw.officerAdvisories)
+    ? raw.officerAdvisories
+        .filter((a) => a && typeof a === 'object' && typeof a.id === 'string' && typeof a.title === 'string')
+        .map((a) => ({
+          id: a.id.trim(),
+          officerName: typeof a.officerName === 'string' ? a.officerName.slice(0, 100) : 'Agricultural Officer',
+          title: a.title.trim().slice(0, 140),
+          targetZone: typeof a.targetZone === 'string' ? a.targetZone.slice(0, 100) : 'All Wards',
+          targetCrop: typeof a.targetCrop === 'string' ? a.targetCrop.slice(0, 100) : 'General',
+          severity: ['info', 'watch', 'alert'].includes(a.severity) ? a.severity : 'info',
+          recommendedAction: typeof a.recommendedAction === 'string' ? a.recommendedAction.slice(0, 1000) : '',
+          createdAt: typeof a.createdAt === 'string' ? a.createdAt : new Date().toISOString()
+        }))
+    : [];
+
+  const irrigationLogs = Array.isArray(raw.irrigationLogs) ? raw.irrigationLogs : [];
+  const cropLedger = Array.isArray(raw.cropLedger) ? raw.cropLedger : [];
+  const mandiPrices = Array.isArray(raw.mandiPrices) ? raw.mandiPrices : [];
+
   const defaultSettings = getDefaultSettings();
   const rawSettings = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   const settings = {
@@ -442,8 +756,24 @@ export function validateAndNormalizeState(raw) {
       typeof rawSettings.displayName === 'string' && rawSettings.displayName.trim()
         ? rawSettings.displayName.trim().slice(0, 60)
         : defaultSettings.displayName,
+    role: ['citizen', 'farmer', 'officer'].includes(rawSettings.role) ? rawSettings.role : defaultSettings.role,
     notificationsEnabled: Boolean(rawSettings.notificationsEnabled),
     theme: rawSettings.theme === 'soft-sage' ? 'soft-sage' : 'light',
+    locationConfirmed: Boolean(rawSettings.locationConfirmed),
+    dataGovApiKey: typeof rawSettings.dataGovApiKey === 'string' ? rawSettings.dataGovApiKey : '',
+    weatherLocation:
+      rawSettings.weatherLocation &&
+      typeof rawSettings.weatherLocation.latitude === 'number' &&
+      typeof rawSettings.weatherLocation.longitude === 'number'
+        ? {
+            name: String(rawSettings.weatherLocation.name || defaultSettings.weatherLocation.name),
+            district: String(rawSettings.weatherLocation.district || ''),
+            state: String(rawSettings.weatherLocation.state || ''),
+            postcode: String(rawSettings.weatherLocation.postcode || ''),
+            latitude: rawSettings.weatherLocation.latitude,
+            longitude: rawSettings.weatherLocation.longitude
+          }
+        : defaultSettings.weatherLocation,
     preferences: {
       dateFormat: ['DD MMM YYYY', 'YYYY-MM-DD', 'MM/DD/YYYY'].includes(rawSettings.preferences?.dateFormat)
         ? rawSettings.preferences.dateFormat
@@ -462,6 +792,16 @@ export function validateAndNormalizeState(raw) {
       tasks,
       growthEntries,
       rewards,
+      fieldPlots,
+      adoptedTrees,
+      communityReports,
+      officerAdvisories,
+      irrigationLogs,
+      cropLedger,
+      mandiPrices,
+      impact: {
+        waterSavedLitres: Math.max(0, Number(raw.impact?.waterSavedLitres) || 0)
+      },
       settings,
       meta: {
         demoLoaded: Boolean(raw.meta?.demoLoaded),

@@ -1021,3 +1021,90 @@ textarea.form-control {
   height: 100%;
   object-fit: cover;
 }
+
+/* Weather & Real-Time Field Telemetry Strip */
+.weather-strip {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.weather-metrics {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.weather-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weather-stat-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.weather-stat-value {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--charcoal);
+}
+
+.kpi-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.checklist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.checklist-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.checklist-option:has(input:checked) {
+  border-color: var(--forest);
+  background: var(--bg-sage-soft);
+}
+
+.advisory-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--forest);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+}
+
+.advisory-card.is-alert {
+  border-left-color: var(--danger);
+  background: #FFF9F8;
+}
+
+.advisory-card.is-watch {
+  border-left-color: var(--warning);
+  background: #FFFCF6;
+}

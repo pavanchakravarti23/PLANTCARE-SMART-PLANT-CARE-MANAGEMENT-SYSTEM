@@ -25,15 +25,13 @@ PlantCare combines a modular ES6+ frontend with dual browser persistence (`Local
 
 ## Main Features
 
-- **Dashboard:** Dynamic KPIs (total plants, due today, overdue, completed), 7-day Chart.js care progress chart, upcoming task quick-complete, recent activity feed, and fresh-install empty state.
-- **My Plants (CRUD):** Add, view, edit, and safely delete plants (with cascade cleanup of related tasks and IndexedDB photos), plus search, category filter, location filter, and detailed individual plant profiles.
-- **Care Calendar & Scheduler:** Monthly view, weekly view, and daily task list with colour-coded task statuses, custom repeat intervals, pause/resume controls, and local-date math.
-- **Priority-Based Reminder Engine:** Automatically ranks tasks (`High` for overdue, `Medium` for due today, `Normal` for upcoming), supports Complete, Snooze (+1 day), Reschedule, Skip, and Web Notifications API integration.
-- **Plant Growth Diary:** Chronological timeline with IndexedDB photograph uploads and side-by-side Before-and-After visual comparison.
-- **Rule-Based Recommendations:** General care guidance (watering, sunlight, fertilising, soil, tips) for 10+ common plants plus category fallbacks, with one-click schedule pre-filling.
-- **Rewards & Streaks:** Duplicate-proof points (+10 per task, +20 daily sweep bonus), real completion-date streak tracking, achievement badges, and reward history.
-- **Care Insights:** Real-data Chart.js dashboards covering weekly completion rate, 30-day activity trends, and plant-wise summaries.
-- **Settings & Data Portability:** User profile preferences, sample demo-data loader/reset, validated JSON export/import (including embedded photos), and destructive reset confirmation.
+- **Online-First & Live Location Onboarding:** Prompts for user GPS (reverse-geocoded via OpenStreetMap Nominatim to Village/District/Pin Code) or city/town search on launch, with a live online/offline connection guard.
+- **3-Role Community Workspace (`Citizen` · `Farmer` · `Agricultural Officer`):** Switch roles seamlessly to manage home gardens, agricultural plots, civic Adopt-a-Tree saplings, and official ward advisories.
+- **Observed Weather & Live Safe-Spraying Window:** Uses Open-Meteo's keyless API (`past_days=7` + forecast) to display **actual observed 7-day rainfall (mm)**, **FAO-56 `ET₀`**, **Sunrise/Sunset/UV**, and a live physics check for **Safe Spraying Windows** (`wind < 12 km/h`, dry, `< 32°C`).
+- **Live Leaflet Geo-Map & Real Nearby Services:** Interactive OpenStreetMap plotting user location, Citizen Adopted Trees, Farmer Pest Reports, and real nearby **Plant Nurseries, Farm Shops & Agri Offices** queried live via OpenStreetMap Overpass + Nominatim with Google Maps Directions links.
+- **Measured Irrigation & Crop Financial Ledger:** Farmers log actual pump/drip flow rates (`L/min × min = exact Litres`) and real expenses/harvest sales (`₹` & `kg` → actual net profit and cost/kg) alongside verified local Mandi prices (plus optional `data.gov.in` Agmarknet sync).
+- **Supabase Cloud Auth, Storage & Realtime Sync:** Supports real photo uploads (`plantcare-media` bucket), email/password sign-in, and Postgres Realtime sync across Citizen, Farmer, and Officer devices ([docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)).
+- **Core Plant Care Suite:** Dynamic Dashboard, My Plants CRUD with IndexedDB photos, Monthly/Weekly Care Calendar, Priority-Based Reminder Engine, Chronological Growth Diary with Before/After comparison, Rule-Based Care & Crop NPK/IPM Guide, Rewards & Streaks, and Printable Impact Insights.
 
 ## Technology Stack
 
@@ -151,34 +149,46 @@ See [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) for detailed instru
 
 All screenshots below were captured from the live production bundle (`vite preview`) running in headless Chrome.
 
-### 1. Dashboard & Weekly Progress
+### 1. Live Location Onboarding & Online Dashboard
+![PlantCare Location Onboarding](docs/screenshots/location-onboarding.png)
 ![PlantCare Dashboard](docs/screenshots/dashboard.png)
 
 ### 2. My Plants Inventory
 ![PlantCare My Plants](docs/screenshots/plants.png)
 
-### 3. Care Calendar & Daily Schedule
+### 3. Live Geo-Map & Real Nearby Nurseries / Agri Services
+![PlantCare Live Geo-Map](docs/screenshots/community-map.png)
+
+### 4. Farmer Plots, Measured Water Log, Crop Ledger & Mandi Rates
+![PlantCare Farmer Plots](docs/screenshots/community-plots.png)
+![PlantCare Crop Ledger & Mandi](docs/screenshots/community-ledger.png)
+
+### 5. Agricultural Officer Verification Queue & Advisories
+![PlantCare Officer Hub](docs/screenshots/community-officer.png)
+
+### 5. Care Calendar & Daily Schedule
 ![PlantCare Care Calendar](docs/screenshots/calendar.png)
 
-### 4. Priority-Based Reminder Centre
+### 6. Priority-Based Reminder Centre
 ![PlantCare Reminders](docs/screenshots/reminders.png)
 
-### 5. Growth Diary & Before-and-After Comparison
+### 7. Growth Diary & Before-and-After Comparison
 ![PlantCare Growth Diary](docs/screenshots/growth-diary.png)
 
-### 6. Rule-Based Plant Care Recommendations
+### 8. Rule-Based Plant Guide & Crop NPK Calculator
 ![PlantCare Recommendations](docs/screenshots/recommendations.png)
+![PlantCare Crop NPK Calculator](docs/screenshots/agri-npk.png)
 
-### 7. Rewards & Care Streaks
+### 9. Rewards & Care Streaks
 ![PlantCare Rewards](docs/screenshots/rewards.png)
 
-### 8. Care Insights & Analytics
+### 10. Impact, Insights & Printable Report
 ![PlantCare Care Insights](docs/screenshots/insights.png)
 
-### 9. Settings, Export/Import & Local Storage Transparency
+### 11. Settings, PWA Install & Supabase Cloud Sync
 ![PlantCare Settings](docs/screenshots/settings.png)
 
-### 10. Mobile Responsive View (`390×844`)
+### 12. Mobile Responsive View (`390×844`)
 <img src="docs/screenshots/mobile-dashboard.png" alt="PlantCare Mobile Dashboard" width="320" />
 
 ## Limitations
@@ -201,6 +211,7 @@ See [docs/FUTURE_SCOPE.md](docs/FUTURE_SCOPE.md) for planned extensions includin
 - [Technology Stack](docs/TECHNOLOGY_STACK.md)
 - [Installation Guide](docs/INSTALLATION_GUIDE.md)
 - [Testing Report](docs/TESTING_REPORT.md)
+- [Supabase Cloud Sync & PWA Setup](docs/SUPABASE_SETUP.md)
 - [Future Scope](docs/FUTURE_SCOPE.md)
 
 ## License

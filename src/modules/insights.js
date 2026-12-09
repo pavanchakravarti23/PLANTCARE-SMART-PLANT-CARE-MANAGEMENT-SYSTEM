@@ -1,7 +1,7 @@
 /**
- * Module 8: Care Insights
- * Real-data analytics powered by Chart.js showing weekly completion rates,
- * monthly activity trends, plant-wise care summaries, and useful empty states.
+ * Module 8: Care & Community Impact Insights
+ * Real-data analytics powered by Chart.js plus measurable Civic/Agri Impact
+ * (water saved via Rain-Guard, plots monitored, civic trees, and printable field report).
  */
 
 import Chart from 'chart.js/auto';
@@ -27,12 +27,17 @@ export function renderInsightsView(container, { navigate }) {
   const metrics = store.getMetrics(todayStr);
   const dateFormat = state.settings.preferences.dateFormat;
 
-  if (state.plants.length === 0 && state.tasks.length === 0) {
+  if (
+    state.plants.length === 0 &&
+    state.tasks.length === 0 &&
+    (state.fieldPlots || []).length === 0 &&
+    (state.adoptedTrees || []).length === 0
+  ) {
     container.innerHTML = `
       <div class="empty-state">
         <div class="empty-state-icon">${iconSpan('bar-chart-3')}</div>
         <h3>Not Enough Care Data Yet</h3>
-        <p>Add plants and complete care tasks to see your weekly completion rate, monthly activity trends, and plant-wise summaries.</p>
+        <p>Add plants, field plots, or civic saplings to see your weekly completion rate, water savings, and plant-wise summaries.</p>
         <button class="btn btn-primary" type="button" id="insights-go-plants">Go to My Plants</button>
       </div>
     `;
@@ -41,7 +46,6 @@ export function renderInsightsView(container, { navigate }) {
     return;
   }
 
-  // Last 30 days activity trend
   const last30 = getLastNDates(30, todayStr);
   const monthlySeries = last30.map((d) => ({
     date: d,
@@ -51,12 +55,22 @@ export function renderInsightsView(container, { navigate }) {
   }));
 
   container.innerHTML = `
+    <div class="toolbar no-print">
+      <div>
+        <h2 style="font-size:1.15rem;">Care & Community Impact Report</h2>
+        <p class="muted-text" style="margin:2px 0 0;">Live metrics computed from stored gardens, plots, civic trees, and Rain-Guard holds.</p>
+      </div>
+      <button class="btn btn-secondary" type="button" id="insights-print-btn">
+        ${iconSpan('printer')} Print / Save PDF Report
+      </button>
+    </div>
+
     <section class="kpi-grid">
       <div class="kpi-card">
         <div>
-          <span class="kpi-label">Registered Plants</span>
-          <div class="kpi-value">${metrics.totalPlants}</div>
-          <div class="kpi-meta">${state.growthEntries.length} growth diary logs</div>
+          <span class="kpi-label">Registered Plants & Plots</span>
+          <div class="kpi-value">${metrics.totalPlants + metrics.fieldPlotsCount}</div>
+          <div class="kpi-meta">${metrics.totalPlants} plants · ${metrics.fieldPlotsCount} plots · ${metrics.adoptedTreesCount} civic trees</div>
         </div>
         <div class="kpi-icon">${iconSpan('sprout')}</div>
       </div>
@@ -65,27 +79,27 @@ export function renderInsightsView(container, { navigate }) {
         <div>
           <span class="kpi-label">Completed Activities</span>
           <div class="kpi-value">${metrics.completedCount}</div>
-          <div class="kpi-meta">${metrics.weeklyCompletionRate}% weekly rate</div>
+          <div class="kpi-meta">${metrics.weeklyCompletionRate}% weekly rate · ${metrics.pendingCount} pending</div>
         </div>
         <div class="kpi-icon is-success">${iconSpan('check-circle-2')}</div>
       </div>
 
       <div class="kpi-card">
         <div>
-          <span class="kpi-label">Pending Activities</span>
-          <div class="kpi-value">${metrics.pendingCount}</div>
-          <div class="kpi-meta">${metrics.overdueCount} overdue</div>
+          <span class="kpi-label">Water Saved (Rain-Guard)</span>
+          <div class="kpi-value">${metrics.waterSavedLitres} L</div>
+          <div class="kpi-meta">Software-only ET₀ & rain model</div>
         </div>
-        <div class="kpi-icon is-warning">${iconSpan('clock')}</div>
+        <div class="kpi-icon is-success">${iconSpan('droplets')}</div>
       </div>
 
       <div class="kpi-card">
         <div>
-          <span class="kpi-label">Reward Points</span>
-          <div class="kpi-value">${metrics.rewardsSummary.totalPoints}</div>
-          <div class="kpi-meta">${metrics.rewardsSummary.currentStreak}-day streak</div>
+          <span class="kpi-label">Community Officer Actions</span>
+          <div class="kpi-value">${metrics.verifiedReportsCount + metrics.advisoriesCount}</div>
+          <div class="kpi-meta">${metrics.pendingReportsCount} pending · ${metrics.rewardsSummary.totalPoints} pts</div>
         </div>
-        <div class="kpi-icon">${iconSpan('award')}</div>
+        <div class="kpi-icon">${iconSpan('shield-alert')}</div>
       </div>
     </section>
 
@@ -155,6 +169,10 @@ export function renderInsightsView(container, { navigate }) {
   `;
 
   mountIcons(container);
+
+  container.querySelector('#insights-print-btn')?.addEventListener('click', () => {
+    window.print();
+  });
 
   const weeklyCanvas = container.querySelector('#insights-weekly-chart');
   const weeklyCtx =

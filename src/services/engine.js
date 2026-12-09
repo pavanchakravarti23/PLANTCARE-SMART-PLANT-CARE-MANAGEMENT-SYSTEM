@@ -762,6 +762,329 @@ export function computeMetrics(state, todayStr = getTodayLocal()) {
     weeklyCompletionRate,
     rewardsSummary,
     plantSummary,
-    prioritized
+    prioritized,
+    fieldPlotsCount: (state.fieldPlots || []).length,
+    adoptedTreesCount: (state.adoptedTrees || []).length,
+    pendingReportsCount: (state.communityReports || []).filter((r) => r.status === 'pending').length,
+    verifiedReportsCount: (state.communityReports || []).filter((r) => r.status === 'verified').length,
+    advisoriesCount: (state.officerAdvisories || []).length,
+    waterSavedLitres: Number(state.impact?.waterSavedLitres) || 0
+  };
+}
+
+/**
+ * Adds a Farmer agricultural field plot.
+ */
+export function addFieldPlotInState(state, plotInput) {
+  const name = String(plotInput.name || '').trim();
+  if (!name) throw new Error('Plot name is required.');
+
+  const plot = {
+    id: plotInput.id || generateId('plot'),
+    name: name.slice(0, 120),
+    cropId: plotInput.cropId || 'tomato',
+    cropName: plotInput.cropName || 'Tomato',
+    areaValue: Math.max(0.01, Number(plotInput.areaValue) || 1),
+    areaUnit: ['acre', 'hectare', 'sqft'].includes(plotInput.areaUnit) ? plotInput.areaUnit : 'acre',
+    soilType: plotInput.soilType || 'Loamy',
+    irrigationMethod: plotInput.irrigationMethod || 'Drip irrigation',
+    stage: plotInput.stage || 'Vegetative',
+    sowingDate: isValidLocalDate(plotInput.sowingDate) ? plotInput.sowingDate : getTodayLocal(),
+    ward: String(plotInput.ward || 'Local Ward').trim().slice(0, 120),
+    notes: String(plotInput.notes || '').trim().slice(0, 1000)
+  };
+
+  return {
+    state: {
+      ...state,
+      fieldPlots: [plot, ...(state.fieldPlots || [])]
+    },
+    plot
+  };
+}
+
+export function deleteFieldPlotInState(state, plotId) {
+  return {
+    state: {
+      ...state,
+      fieldPlots: (state.fieldPlots || []).filter((p) => p.id !== plotId)
+    }
+  };
+}
+
+/**
+ * Adds a Citizen Adopt-a-Tree / Green Corridor sapling record.
+ */
+export function addAdoptedTreeInState(state, treeInput) {
+  const species = String(treeInput.species || '').trim();
+  if (!species) throw new Error('Tree species is required.');
+
+  const tree = {
+    id: treeInput.id || generateId('tree'),
+    species: species.slice(0, 120),
+    nickname: String(treeInput.nickname || species).trim().slice(0, 120),
+    wardLocation: String(treeInput.wardLocation || 'Community Park').trim().slice(0, 140),
+    latitude: typeof treeInput.latitude === 'number' ? treeInput.latitude : null,
+    longitude: typeof treeInput.longitude === 'number' ? treeInput.longitude : null,
+    plantedDate: isValidLocalDate(treeInput.plantedDate) ? treeInput.plantedDate : getTodayLocal(),
+    lastWateredDate: isValidLocalDate(treeInput.lastWateredDate) ? treeInput.lastWateredDate : getTodayLocal(),
+    healthStatus: ['Thriving', 'Needs Water', 'Attention Needed'].includes(treeInput.healthStatus)
+      ? treeInput.healthStatus
+      : 'Thriving',
+    caregiverName: String(treeInput.caregiverName || state.settings?.displayName || 'Citizen').slice(0, 80),
+    notes: String(treeInput.notes || '').trim().slice(0, 800),
+    imageId: treeInput.imageId || null,
+    photoUrl: treeInput.photoUrl || null,
+    fallbackImage: treeInput.fallbackImage || './images/tulsi.svg'
+  };
+
+  return {
+    state: {
+      ...state,
+      adoptedTrees: [tree, ...(state.adoptedTrees || [])]
+    },
+    tree
+  };
+}
+
+export function logTreeWateringInState(state, treeId, todayStr = getTodayLocal()) {
+  const target = (state.adoptedTrees || []).find((t) => t.id === treeId);
+  if (!target) throw new Error('Adopted tree record not found.');
+
+  const rewardKey = `tree_care:${treeId}:${todayStr}`;
+  const hasReward = (state.rewards || []).some((r) => r.taskId === rewardKey);
+  const nextRewards = hasReward
+    ? state.rewards
+    : [
+        ...state.rewards,
+        {
+          id: generateId('reward'),
+          taskId: rewardKey,
+          points: 10,
+          awardedAt: new Date().toISOString(),
+          reason: `Civic Tree Care: ${target.nickname}`
+        }
+      ];
+
+  return {
+    state: {
+      ...state,
+      adoptedTrees: (state.adoptedTrees || []).map((t) =>
+        t.id === treeId ? { ...t, lastWateredDate: todayStr, healthStatus: 'Thriving' } : t
+      ),
+      rewards: nextRewards
+    },
+    pointsAwarded: hasReward ? 0 : 10
+  };
+}
+
+/**
+ * Adds a Farmer / Citizen field pest/stress report for Agricultural Officer review.
+ */
+export function addCommunityReportInState(state, reportInput) {
+  const cropOrPlant = String(reportInput.cropOrPlant || '').trim();
+  const description = String(reportInput.description || '').trim();
+  if (!cropOrPlant || !description) {
+    throw new Error('Crop/plant name and observation description are required.');
+  }
+
+  const report = {
+    id: reportInput.id || generateId('report'),
+    reporterName: String(reportInput.reporterName || state.settings?.displayName || 'Farmer').slice(0, 80),
+    reporterRole: reportInput.reporterRole || state.settings?.role || 'farmer',
+    locationWard: String(reportInput.locationWard || 'Local Ward').trim().slice(0, 120),
+    latitude: typeof reportInput.latitude === 'number' ? reportInput.latitude : null,
+    longitude: typeof reportInput.longitude === 'number' ? reportInput.longitude : null,
+    cropOrPlant: cropOrPlant.slice(0, 100),
+    severity: ['low', 'medium', 'high'].includes(reportInput.severity) ? reportInput.severity : 'medium',
+    symptoms: Array.isArray(reportInput.symptoms) ? reportInput.symptoms : [],
+    description: description.slice(0, 1000),
+    photoUrl: reportInput.photoUrl || null,
+    status: 'pending',
+    officerNotes: '',
+    createdAt: new Date().toISOString()
+  };
+
+  return {
+    state: {
+      ...state,
+      communityReports: [report, ...(state.communityReports || [])]
+    },
+    report
+  };
+}
+
+/**
+ * Agricultural Officer updates report verification status & notes.
+ */
+export function updateCommunityReportStatusInState(state, reportId, status, officerNotes = '') {
+  if (!['pending', 'verified', 'resolved', 'dismissed'].includes(status)) {
+    throw new Error('Invalid report status.');
+  }
+  return {
+    state: {
+      ...state,
+      communityReports: (state.communityReports || []).map((r) =>
+        r.id === reportId ? { ...r, status, officerNotes: String(officerNotes || '').slice(0, 600) } : r
+      )
+    }
+  };
+}
+
+/**
+ * Agricultural Officer publishes an official community advisory broadcast.
+ */
+export function addOfficerAdvisoryInState(state, advisoryInput) {
+  const title = String(advisoryInput.title || '').trim();
+  const recommendedAction = String(advisoryInput.recommendedAction || '').trim();
+  if (!title || !recommendedAction) {
+    throw new Error('Advisory title and recommended action are required.');
+  }
+
+  const advisory = {
+    id: advisoryInput.id || generateId('adv'),
+    officerName: String(
+      advisoryInput.officerName || state.settings?.displayName || 'Agricultural Officer'
+    ).slice(0, 100),
+    title: title.slice(0, 140),
+    targetZone: String(advisoryInput.targetZone || 'All Wards').trim().slice(0, 100),
+    targetCrop: String(advisoryInput.targetCrop || 'General Crops').trim().slice(0, 100),
+    severity: ['info', 'watch', 'alert'].includes(advisoryInput.severity) ? advisoryInput.severity : 'info',
+    recommendedAction: recommendedAction.slice(0, 1000),
+    createdAt: new Date().toISOString()
+  };
+
+  return {
+    state: {
+      ...state,
+      officerAdvisories: [advisory, ...(state.officerAdvisories || [])]
+    },
+    advisory
+  };
+}
+
+/**
+ * Records water saved when a gardener/farmer follows a Rain-Guard smart irrigation hold.
+ */
+export function recordWaterSavedInState(state, litres = 10) {
+  const add = Math.max(0, Math.round(Number(litres) || 0));
+  return {
+    state: {
+      ...state,
+      impact: {
+        ...(state.impact || {}),
+        waterSavedLitres: (Number(state.impact?.waterSavedLitres) || 0) + add
+      }
+    }
+  };
+}
+
+/**
+ * Logs actual measured irrigation (flowRateLpm * durationMinutes = exact Litres applied).
+ */
+export function addIrrigationLogInState(state, input) {
+  const targetName = String(input.targetName || '').trim();
+  if (!targetName) throw new Error('Plot or plant name is required.');
+  const flowRateLpm = Math.max(0.1, Number(input.flowRateLpm) || 1);
+  const durationMinutes = Math.max(1, Number(input.durationMinutes) || 1);
+  const litresApplied = Math.round(flowRateLpm * durationMinutes);
+
+  const entry = {
+    id: input.id || generateId('irr'),
+    targetName: targetName.slice(0, 120),
+    date: isValidLocalDate(input.date) ? input.date : getTodayLocal(),
+    flowRateLpm,
+    durationMinutes,
+    litresApplied,
+    source: String(input.source || 'Drip / Borewell').slice(0, 80)
+  };
+
+  return {
+    state: {
+      ...state,
+      irrigationLogs: [entry, ...(state.irrigationLogs || [])]
+    },
+    entry
+  };
+}
+
+/**
+ * Logs actual Farmer input expenses or harvest sales (₹ and kg) — zero predicted math.
+ */
+export function addCropLedgerEntryInState(state, input) {
+  const cropName = String(input.cropName || '').trim();
+  const category = String(input.category || '').trim();
+  const amountInr = Math.max(0, Number(input.amountInr) || 0);
+  if (!cropName || !category) throw new Error('Crop name and category are required.');
+
+  const entry = {
+    id: input.id || generateId('led'),
+    cropName: cropName.slice(0, 120),
+    type: input.type === 'harvest' ? 'harvest' : 'expense',
+    category: category.slice(0, 80),
+    date: isValidLocalDate(input.date) ? input.date : getTodayLocal(),
+    quantityKg: Math.max(0, Number(input.quantityKg) || 0),
+    amountInr,
+    notes: String(input.notes || '').slice(0, 400)
+  };
+
+  return {
+    state: {
+      ...state,
+      cropLedger: [entry, ...(state.cropLedger || [])]
+    },
+    entry
+  };
+}
+
+export function computeCropFinancials(state) {
+  const entries = state.cropLedger || [];
+  const totalExpensesInr = entries
+    .filter((e) => e.type === 'expense')
+    .reduce((sum, e) => sum + (Number(e.amountInr) || 0), 0);
+  const totalRevenueInr = entries
+    .filter((e) => e.type === 'harvest')
+    .reduce((sum, e) => sum + (Number(e.amountInr) || 0), 0);
+  const totalHarvestKg = entries
+    .filter((e) => e.type === 'harvest')
+    .reduce((sum, e) => sum + (Number(e.quantityKg) || 0), 0);
+  const netProfitInr = totalRevenueInr - totalExpensesInr;
+  const actualCostPerKg =
+    totalHarvestKg > 0 ? Number((totalExpensesInr / totalHarvestKg).toFixed(2)) : null;
+
+  return {
+    totalExpensesInr,
+    totalRevenueInr,
+    totalHarvestKg,
+    netProfitInr,
+    actualCostPerKg
+  };
+}
+
+/**
+ * Logs a verified local Mandi price entry.
+ */
+export function addMandiPriceInState(state, input) {
+  const mandiName = String(input.mandiName || '').trim();
+  const crop = String(input.crop || '').trim();
+  if (!mandiName || !crop) throw new Error('Mandi name and crop are required.');
+
+  const entry = {
+    id: input.id || generateId('mandi'),
+    mandiName: mandiName.slice(0, 120),
+    crop: crop.slice(0, 80),
+    minPrice: Math.max(0, Number(input.minPrice) || 0),
+    modalPrice: Math.max(0, Number(input.modalPrice) || 0),
+    maxPrice: Math.max(0, Number(input.maxPrice) || 0),
+    date: isValidLocalDate(input.date) ? input.date : getTodayLocal(),
+    verifiedBy: String(input.verifiedBy || state.settings?.displayName || 'Agri Officer').slice(0, 80)
+  };
+
+  return {
+    state: {
+      ...state,
+      mandiPrices: [entry, ...(state.mandiPrices || [])]
+    },
+    entry
   };
 }

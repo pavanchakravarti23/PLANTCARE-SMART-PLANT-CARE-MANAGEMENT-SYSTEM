@@ -44,15 +44,36 @@
   .topbar {
     min-height: var(--topbar-height);
     height: auto;
-    padding: 10px 16px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .topbar-left > div {
+    min-width: 0;
   }
 
   .topbar-title {
-    font-size: 1.1rem;
+    font-size: 1.05rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .topbar-subtitle {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #topbar-install-btn,
+  #topbar-location-btn {
+    display: none;
   }
 
   .topbar-actions .desktop-label {
@@ -133,5 +154,36 @@
     left: 16px;
     right: 16px;
     bottom: 74px;
+  }
+
+  .checklist-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .sidebar,
+  .topbar,
+  .mobile-bottom-nav,
+  .toolbar,
+  .toast-container,
+  .no-print,
+  button {
+    display: none !important;
+  }
+
+  .app-main {
+    margin-left: 0 !important;
+  }
+
+  .main-content {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .card,
+  .kpi-card {
+    box-shadow: none !important;
+    break-inside: avoid;
   }
 }

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { renderCommunityView } from '../src/modules/community.js';
 import { renderDashboard } from '../src/modules/dashboard.js';
 import { renderGrowthDiaryView } from '../src/modules/growth.js';
 import { renderInsightsView } from '../src/modules/insights.js';
@@ -70,10 +71,29 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
     expect(main.textContent).toContain('Before & After Comparison');
     expect(main.querySelectorAll('.compare-card')).toHaveLength(2);
 
-    // Recommendations
+    // Recommendations (Home Plants + NPK Calculator + IPM Symptom Triage)
     renderRecommendationsView(main, { navigate });
     expect(main.textContent).toContain('Rule-Based General Guidance');
     expect(main.textContent).toContain('Ocimum tenuiflorum');
+    main.querySelector('[data-rec-tab="npk"]')?.click();
+    expect(main.textContent).toContain('Calculated Dosage');
+    main.querySelector('[data-rec-tab="triage"]')?.click();
+    expect(main.textContent).toContain('IPM First-Aid');
+
+    // Field & Community Hub (Map, Farmer Plots & Water Log, Crop Ledger & Mandi, Trees, Officer Reports)
+    store.setRole('officer');
+    renderCommunityView(main, { navigate });
+    expect(main.textContent).toContain('Official Agricultural Officer Advisories');
+    main.querySelector('[data-comm-tab="map"]')?.click();
+    expect(main.textContent).toContain('Real Nearby Nurseries & Agri Services');
+    main.querySelector('[data-comm-tab="plots"]')?.click();
+    expect(main.textContent).toContain('East Drip Block A');
+    expect(main.textContent).toContain('Actual Measured Irrigation Logs');
+    main.querySelector('[data-comm-tab="ledger"]')?.click();
+    expect(main.textContent).toContain('Crop Expense & Harvest Ledger');
+    expect(main.textContent).toContain('Verified Local Mandi Rates');
+    main.querySelector('[data-comm-tab="trees"]')?.click();
+    expect(main.textContent).toContain('Ward 4 Park Sapling');
 
     // Rewards
     renderRewardsView(main, { navigate });
@@ -87,7 +107,7 @@ describe('DOM Integration — All 9 Modules & User Flows', () => {
 
     // Settings + JSON export bundle
     renderSettingsView(main, { navigate });
-    expect(main.textContent).toContain('Local Browser Storage Notice');
+    expect(main.textContent).toContain('Online Real-Time Architecture');
     const bundle = await store.exportBundle();
     expect(bundle.app).toBe('PlantCare');
     expect(bundle.data.plants).toHaveLength(5);

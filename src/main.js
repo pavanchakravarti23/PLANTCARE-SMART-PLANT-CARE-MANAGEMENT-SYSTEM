@@ -1,14 +1,17 @@
 /**
- * PlantCare Application Entry Point & Router
+ * PlantCare Online Application Entry Point, Router, Location Onboarding & Real-Time Sync
  */
 
+import 'leaflet/dist/leaflet.css';
 import './styles/main.css';
 import './styles/components.css';
 import './styles/responsive.css';
 
+import { destroyCommunityMap, renderCommunityView } from './modules/community.js';
 import { destroyDashboardCharts, renderDashboard } from './modules/dashboard.js';
 import { renderGrowthDiaryView } from './modules/growth.js';
 import { destroyInsightsCharts, renderInsightsView } from './modules/insights.js';
+import { openLocationSetupModal } from './modules/locationModal.js';
 import { openPlantFormModal, openTaskFormModal } from './modules/modals.js';
 import { renderPlantsView } from './modules/plants.js';
 import { renderRecommendationsView } from './modules/recommendations.js';
@@ -17,18 +20,20 @@ import { renderRewardsView } from './modules/rewards.js';
 import { renderCalendarView } from './modules/scheduler.js';
 import { renderSettingsView } from './modules/settings.js';
 import { store } from './services/store.js';
+import { isCloudConfigured } from './services/supabaseClient.js';
 import { formatLongHeaderDate } from './utils/dateUtils.js';
 import { closeModal, mountIcons, showToast } from './utils/ui.js';
 
 const ROUTE_TITLES = {
   dashboard: 'Dashboard',
   plants: 'My Plants',
+  community: 'Field & Community Hub',
   calendar: 'Care Calendar',
   reminders: 'Reminders',
   growth: 'Growth Diary',
-  recommendations: 'Recommendations',
+  recommendations: 'Agri & Care Guide',
   rewards: 'Rewards & Streaks',
-  insights: 'Care Insights',
+  insights: 'Impact & Insights',
   settings: 'Settings'
 };
 
@@ -63,6 +68,7 @@ function syncChrome() {
   const state = store.getState();
   const metrics = store.getMetrics();
   const route = store.activeRoute;
+  const activeRole = state.settings.role || 'citizen';
 
   document.body.classList.toggle('theme-soft-sage', state.settings.theme === 'soft-sage');
 
@@ -75,10 +81,20 @@ function syncChrome() {
     el.classList.toggle('is-active', el.getAttribute('data-nav') === route);
   });
 
+  document.querySelectorAll('[data-role-switch]').forEach((el) => {
+    el.classList.toggle('is-active', el.getAttribute('data-role-switch') === activeRole);
+  });
+
   const plantsBadge = document.getElementById('nav-badge-plants');
   if (plantsBadge) {
     plantsBadge.textContent = String(metrics.totalPlants);
     plantsBadge.hidden = metrics.totalPlants === 0;
+  }
+
+  const commBadge = document.getElementById('nav-badge-community');
+  if (commBadge) {
+    commBadge.textContent = String(metrics.pendingReportsCount);
+    commBadge.hidden = metrics.pendingReportsCount === 0;
   }
 
   const urgentCount = metrics.overdueCount + metrics.dueTodayCount;
@@ -93,9 +109,30 @@ function syncChrome() {
     topRemBadge.hidden = urgentCount === 0;
   }
 
+  const syncTitle = document.getElementById('sidebar-sync-title');
+  const syncDot = document.getElementById('sidebar-sync-dot');
+  if (syncTitle) {
+    if (!store.isOnline) {
+      syncTitle.textContent = 'Offline — Reconnect';
+    } else if (isCloudConfigured()) {
+      syncTitle.textContent = 'Online · Supabase Live';
+    } else {
+      syncTitle.textContent = 'Online · Open APIs';
+    }
+  }
+  if (syncDot) {
+    syncDot.style.background = store.isOnline ? 'var(--sage-dark)' : 'var(--danger)';
+  }
+
   const demoStatus = document.getElementById('sidebar-demo-status');
   if (demoStatus) {
-    demoStatus.textContent = state.meta?.demoLoaded ? 'Demo garden active' : 'Private to this device';
+    const locLabel = state.settings?.weatherLocation?.district || state.settings?.weatherLocation?.name;
+    demoStatus.textContent = locLabel ? locLabel.slice(0, 26) : 'Location pending';
+  }
+
+  const offlineBanner = document.getElementById('offline-guard-banner');
+  if (offlineBanner) {
+    offlineBanner.hidden = store.isOnline;
   }
 }
 
@@ -105,12 +142,16 @@ function renderCurrentView() {
 
   destroyDashboardCharts();
   destroyInsightsCharts();
+  destroyCommunityMap();
   syncChrome();
 
   const ctx = { navigate };
   switch (store.activeRoute) {
     case 'plants':
       renderPlantsView(container, ctx);
+      break;
+    case 'community':
+      renderCommunityView(container, ctx);
       break;
     case 'calendar':
       renderCalendarView(container, ctx);
@@ -140,8 +181,19 @@ function renderCurrentView() {
   }
 }
 
+function clearLegacyOfflineWorkers() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      for (const reg of regs) {
+        reg.unregister();
+      }
+    });
+  }
+}
+
 function initApp() {
   mountIcons(document);
+  clearLegacyOfflineWorkers();
 
   if (store.recoveredFromCorruption) {
     showToast('Corrupted local storage data was safely reset to a clean state.', 'error');
@@ -159,10 +211,21 @@ function initApp() {
     });
   });
 
+  document.querySelectorAll('[data-role-switch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextRole = btn.getAttribute('data-role-switch');
+      store.setRole(nextRole);
+      const label =
+        nextRole === 'officer' ? 'Agricultural Officer' : nextRole === 'farmer' ? 'Farmer' : 'Citizen';
+      showToast(`Switched to ${label} workspace.`, 'info');
+    });
+  });
+
   document.getElementById('mobile-menu-btn')?.addEventListener('click', openMobileSidebar);
   document.getElementById('sidebar-close-btn')?.addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
 
+  document.getElementById('topbar-location-btn')?.addEventListener('click', () => openLocationSetupModal());
   document.getElementById('topbar-add-plant-btn')?.addEventListener('click', () => openPlantFormModal());
   document.getElementById('topbar-schedule-btn')?.addEventListener('click', () => openTaskFormModal());
   document.getElementById('topbar-reminder-btn')?.addEventListener('click', () => navigate('reminders'));
@@ -171,6 +234,16 @@ function initApp() {
   document.getElementById('modal-backdrop')?.addEventListener('click', closeModal);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
+  });
+
+  window.addEventListener('online', () => {
+    store.setOnlineStatus(true);
+    store.refreshWeather(true);
+    showToast('Back online — syncing live weather & map data.', 'success');
+  });
+  window.addEventListener('offline', () => {
+    store.setOnlineStatus(false);
+    showToast('Internet connection lost. PlantCare requires online connectivity.', 'error');
   });
 
   window.addEventListener('hashchange', () => {
@@ -185,8 +258,14 @@ function initApp() {
     renderCurrentView();
   });
 
+  store.initRealtimeSync();
   renderCurrentView();
+  store.refreshWeather(false);
   store.triggerStartupNotificationCheck();
+
+  if (store.needsLocationSetup()) {
+    openLocationSetupModal({ required: true });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
